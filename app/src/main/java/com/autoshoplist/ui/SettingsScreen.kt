@@ -2,7 +2,6 @@ package com.autoshoplist.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +17,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -27,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -36,7 +33,7 @@ import com.autoshoplist.data.Store
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(state: UiState, viewModel: MainViewModel, onBack: () -> Unit, onEnableNotifications: () -> Unit) {
+fun SettingsScreen(state: UiState, viewModel: MainViewModel, onBack: () -> Unit) {
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = {
@@ -74,23 +71,13 @@ fun SettingsScreen(state: UiState, viewModel: MainViewModel, onBack: () -> Unit,
                 onRemove = viewModel::removeKeyword,
             )
             HorizontalDivider()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Notify me about new deals", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "IKI updates on Mondays, MAXIMA on Tuesdays. The app checks a few times a day.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = state.prefs.notificationsEnabled,
-                    onCheckedChange = {
-                        viewModel.setNotifications(it)
-                        if (it) onEnableNotifications()
-                    },
-                )
-            }
+            Text("Updates", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "IKI publishes new deals on Mondays, MAXIMA on Tuesdays. The app downloads them when you open it, " +
+                    "and quietly twice a day on Wi-Fi so the list is ready. It never sends notifications.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             HorizontalDivider()
             Text("What the app has learned", style = MaterialTheme.typography.titleSmall)
             val learned = state.prefs.learnedCategories.entries.sortedByDescending { it.value }

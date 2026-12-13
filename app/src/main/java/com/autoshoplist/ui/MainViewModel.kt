@@ -152,8 +152,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         it.copy(likeKeywords = it.likeKeywords - word, hideKeywords = it.hideKeywords - word)
     }
 
-    fun setNotifications(enabled: Boolean) = updatePrefs { it.copy(notificationsEnabled = enabled) }
-
     fun finishOnboarding() = updatePrefs { it.copy(onboarded = true) }
 
     fun resetLearning() {

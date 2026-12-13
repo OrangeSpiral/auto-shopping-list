@@ -23,7 +23,6 @@ data class Preferences(
     val dislikedIds: Set<String> = emptySet(),
     /** Deal ids ticked off in "My list" while shopping. */
     val checkedIds: Set<String> = emptySet(),
-    val notificationsEnabled: Boolean = true,
 ) {
     fun choiceFor(category: Category): CategoryChoice = categoryChoices[category] ?: CategoryChoice.NEUTRAL
 
@@ -37,7 +36,6 @@ data class Preferences(
     fun toJson(): JSONObject = JSONObject().apply {
         put("version", 1)
         put("onboarded", onboarded)
-        put("notificationsEnabled", notificationsEnabled)
         put("categoryChoices", JSONObject().apply { categoryChoices.forEach { (c, v) -> put(c.name, v.name) } })
         put("likeKeywords", JSONArray(likeKeywords))
         put("hideKeywords", JSONArray(hideKeywords))
@@ -51,7 +49,6 @@ data class Preferences(
     companion object {
         fun fromJson(o: JSONObject): Preferences = Preferences(
             onboarded = o.optBoolean("onboarded", false),
-            notificationsEnabled = o.optBoolean("notificationsEnabled", true),
             categoryChoices = o.optJSONObject("categoryChoices").entries { k, v ->
                 val c = runCatching { Category.valueOf(k) }.getOrNull()
                 val ch = runCatching { CategoryChoice.valueOf(v.toString()) }.getOrNull()

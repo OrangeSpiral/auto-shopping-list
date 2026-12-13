@@ -8,7 +8,7 @@ An Android app that collects this week's **IKI** and **MAXIMA** deals (Lithuania
 - **Learns from you**: 👍 a deal and similar products (same words, brand, category) move up; 👎 hides it and lowers similar ones. Everything can be undone.
 - **All deals**: every current deal, grouped by category, with search (`pienas`, `kava`, `Nivea`…) and a store filter.
 - **My list**: deals you liked, grouped by store, with tick boxes for use in the shop.
-- **Automatic updates**: a background job checks the stores every few hours. IKI publishes new deals on Mondays and MAXIMA on Tuesdays; when a new set appears you get a notification like *"New IKI deals: 12 deals picked for you"*.
+- **Automatic updates**: IKI publishes new deals on Mondays and MAXIMA on Tuesdays. The app downloads them whenever you open it (if the saved deals are over 3 hours old), and quietly twice a day in the background on Wi-Fi when the battery is not low, so the list is ready. No notifications.
 - **Private**: no account or server. Your choices are stored only on the phone.
 
 ## How it works
@@ -36,7 +36,7 @@ app/src/main/java/com/autoshoplist/
 ├── data/            Deal model, categories, cache, repository
 │   └── source/      IKI and MAXIMA parsers, HTTP
 ├── prefs/           Preferences, text stemming, ranking & learning
-├── work/            Background refresh (WorkManager) and notifications
+├── work/            Background refresh (WorkManager)
 └── ui/              Jetpack Compose screens
 ```
 
@@ -60,7 +60,7 @@ The release build is signed with the local debug key so it can be installed dire
 
 ## Notes
 
-- AutoShopList is not affiliated with IKI or MAXIMA. It only reads their public offer pages, about four times a day.
+- AutoShopList is not affiliated with IKI or MAXIMA. It only reads their public offer pages: when the app is opened and about twice a day.
 - If a store changes its website, the parser for that store has to be updated. The live test shows when that happens.
 
 ## License

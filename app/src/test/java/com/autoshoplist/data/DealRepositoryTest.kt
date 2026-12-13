@@ -92,7 +92,6 @@ class DealRepositoryTest {
             likedIds = setOf("iki-1"),
             dislikedIds = setOf("iki-2"),
             checkedIds = setOf("iki-1"),
-            notificationsEnabled = false,
         )
         assertEquals(prefs, Preferences.fromJson(JSONObject(prefs.toJson().toString())))
         assertEquals(Preferences(), Preferences.fromJson(JSONObject("{}")))

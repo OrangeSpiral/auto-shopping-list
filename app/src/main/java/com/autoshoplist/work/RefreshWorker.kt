@@ -11,12 +11,12 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.autoshoplist.AutoShopListApp
 import com.autoshoplist.data.Store
-import com.autoshoplist.prefs.Ranker
 import java.util.concurrent.TimeUnit
 
 /**
- * Runs in the background every few hours. IKI publishes new deals on Mondays and MAXIMA on
- * Tuesdays; checking several times a day means the new list is ready soon after either store updates.
+ * Quietly downloads the latest deals twice a day so the list is ready when the app is opened.
+ * IKI publishes new deals on Mondays and MAXIMA on Tuesdays. It only runs on Wi-Fi when the
+ * battery is not low, and it never shows notifications. Opening the app also refreshes old data.
  */
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -26,13 +26,6 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         if (result.errors.size == Store.entries.size) {
             // Both stores failed (no internet, site down): try again later with WorkManager's backoff.
             return if (runAttemptCount < 3) Result.retry() else Result.success()
-        }
-
-        val prefs = app.preferencesStore.load()
-        if (result.storesWithNewDeals.isNotEmpty() && prefs.notificationsEnabled) {
-            val forYou = Ranker.forYou(result.snapshot.deals, prefs)
-            val picks = result.storesWithNewDeals.associateWith { store -> forYou.count { it.deal.store == store } }
-            Notifier.notifyNewDeals(applicationContext, picks)
         }
         return Result.success()
     }
@@ -46,11 +39,16 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         }
 
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<RefreshWorker>(6, TimeUnit.HOURS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.UNMETERED)
+                .setRequiresBatteryNotLow(true)
                 .build()
+            val request = PeriodicWorkRequestBuilder<RefreshWorker>(12, TimeUnit.HOURS)
+                .setConstraints(constraints)
+                .build()
+            // UPDATE replaces the schedule of older versions (every 6 hours, any network) in place.
             WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+                .enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
     }
 }
