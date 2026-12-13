@@ -140,6 +140,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun dislikeAll(deals: List<Deal>) {
+        val before = prefs.value
+        val count = deals.count { it.id !in before.dislikedIds }
+        if (count == 0) return
+        updatePrefs { Ranker.dislikeAll(it, deals) }
+        val text = if (count == 1) "Hid 1 deal" else "Hid $count deals"
+        _messages.tryEmit(UserMessage("$text. You'll see fewer like these.", undo = { restore(before) }))
+    }
+
+    fun likeAll(deals: List<Deal>) {
+        val before = prefs.value
+        val count = deals.count { it.id !in before.likedIds }
+        if (count == 0) return
+        updatePrefs { Ranker.likeAll(it, deals) }
+        val text = if (count == 1) "Added 1 deal" else "Added $count deals"
+        _messages.tryEmit(UserMessage("$text to My list.", undo = { restore(before) }))
+    }
+
     fun toggleChecked(deal: Deal) = updatePrefs {
         it.copy(checkedIds = if (deal.id in it.checkedIds) it.checkedIds - deal.id else it.checkedIds + deal.id)
     }

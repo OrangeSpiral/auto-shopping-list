@@ -126,4 +126,23 @@ class RankerTest {
         val ranked = Ranker.rankAll(listOf(milk2, milk), prefs).map { it.deal.id }
         assertEquals(listOf("1", "2"), ranked)
     }
+
+    @Test
+    fun dislikingSeveralDealsAtOnceMatchesDislikingThemOneByOne() {
+        val prefs = Preferences(likedIds = setOf("3"))
+        val bulk = Ranker.dislikeAll(prefs, listOf(beer, flowers))
+        val oneByOne = Ranker.toggleDislike(Ranker.toggleDislike(prefs, beer), flowers)
+        assertEquals(oneByOne, bulk)
+        assertEquals(setOf("7", "4"), bulk.dislikedIds)
+        assertFalse(Ranker.rankAll(all, bulk).any { it.deal.id == "7" || it.deal.id == "4" })
+        // Already disliked deals are not toggled back.
+        assertEquals(bulk, Ranker.dislikeAll(bulk, listOf(beer)))
+    }
+
+    @Test
+    fun likingSeveralDealsAtOnceAddsThemAllToMyList() {
+        val bulk = Ranker.likeAll(Preferences(), listOf(milk, butter))
+        assertEquals(setOf("1", "5"), bulk.likedIds)
+        assertEquals(bulk, Ranker.likeAll(bulk, listOf(milk)))
+    }
 }

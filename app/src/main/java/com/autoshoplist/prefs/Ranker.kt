@@ -122,6 +122,14 @@ object Ranker {
             )
         }
 
+    /** 👎 for several deals at once (deals already disliked are left as they are). */
+    fun dislikeAll(prefs: Preferences, deals: List<Deal>): Preferences =
+        deals.filter { it.id !in prefs.dislikedIds }.fold(prefs) { p, deal -> toggleDislike(p, deal) }
+
+    /** 👍 for several deals at once (deals already liked are left as they are). */
+    fun likeAll(prefs: Preferences, deals: List<Deal>): Preferences =
+        deals.filter { it.id !in prefs.likedIds }.fold(prefs) { p, deal -> toggleLike(p, deal) }
+
     private fun learn(prefs: Preferences, deal: Deal, direction: Double): Preferences {
         val categories = prefs.learnedCategories.toMutableMap()
         val c = ((categories[deal.category] ?: 0.0) + direction * CATEGORY_STEP).coerceIn(-CATEGORY_LIMIT, CATEGORY_LIMIT)

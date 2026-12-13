@@ -7,7 +7,7 @@ An Android app that collects this week's **IKI** and **MAXIMA** deals (Lithuania
 - **For you**: deals from both stores ranked for you. Liked categories and keywords always show up; everything else has to earn its place.
 - **Learns from you**: 👍 a deal and similar products (same words, brand, category) move up; 👎 hides it and lowers similar ones. Everything can be undone.
 - **All deals**: every current deal, grouped by category, with search (`pienas`, `kava`, `Nivea`…) and a store filter.
-- **To rate**: deals you have not given 👍 or 👎 yet, so you can go through new ones quickly. A rated deal leaves the list.
+- **To rate**: deals you have not given 👍 or 👎 yet, so you can go through new ones quickly. A rated deal leaves the list. Hold a deal to select several (or a whole category) and dislike or like them in one go, with undo.
 - **My list**: deals you liked, grouped by store, with tick boxes for use in the shop.
 - **Updates when you open it**: IKI publishes new deals on Mondays and MAXIMA on Tuesdays. Each time you open the app it shows "Checking for new deals…" for a moment and downloads the latest offers. Nothing runs in the background and there are no notifications.
 - **Private**: no account or server. Your choices are stored only on the phone.

@@ -1,6 +1,8 @@
 package com.autoshoplist.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +45,7 @@ import com.autoshoplist.prefs.ScoredDeal
 import com.autoshoplist.ui.theme.SaleRed
 import com.autoshoplist.ui.theme.storeColors
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun DealCard(
     scored: ScoredDeal,
@@ -54,15 +56,33 @@ fun DealCard(
     showReason: Boolean = true,
     checked: Boolean? = null,
     onCheck: (() -> Unit)? = null,
+    /** Multi-select: null when not selecting, otherwise whether this card is selected. */
+    selected: Boolean? = null,
+    /** Long press (or a tap while selecting) adds or removes the card from the selection. */
+    onSelect: (() -> Unit)? = null,
 ) {
     val deal = scored.deal
+    val pressModifier = if (onSelect != null) {
+        Modifier.combinedClickable(
+            onClick = { if (selected != null) onSelect() },
+            onLongClick = onSelect,
+            onLongClickLabel = "Select",
+        )
+    } else {
+        Modifier
+    }
     Card(
-        modifier = modifier.fillMaxWidth().alpha(if (checked == true) 0.55f else 1f),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = modifier.fillMaxWidth().alpha(if (checked == true) 0.55f else 1f).clip(CardDefaults.shape).then(pressModifier),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected == true) MaterialTheme.colorScheme.secondaryContainer
+            else MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-            if (checked != null && onCheck != null) {
+            if (selected != null && onSelect != null) {
+                Checkbox(checked = selected, onCheckedChange = { onSelect() }, modifier = Modifier.align(Alignment.CenterVertically))
+            } else if (checked != null && onCheck != null) {
                 Checkbox(checked = checked, onCheckedChange = { onCheck() }, modifier = Modifier.align(Alignment.CenterVertically))
             }
             Box(
@@ -144,7 +164,9 @@ fun DealCard(
                     )
                 }
             }
-            if (checked == null) {
+            if (selected != null) {
+                // While selecting, the bar at the bottom rates the whole selection.
+            } else if (checked == null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     FilledTonalIconToggleButton(
                         checked = liked,
