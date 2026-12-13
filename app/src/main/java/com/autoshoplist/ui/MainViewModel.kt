@@ -28,6 +28,8 @@ import java.time.LocalDate
 data class Lists(
     val forYou: List<ScoredDeal> = emptyList(),
     val all: List<ScoredDeal> = emptyList(),
+    /** Deals not yet given 👍 or 👎, most relevant first. */
+    val toRate: List<ScoredDeal> = emptyList(),
     val myList: List<ScoredDeal> = emptyList(),
 )
 
@@ -190,9 +192,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 TextNorm.matches(queryStems, Ranker.stemsOf(s.deal)) ||
                     TextNorm.normalize(s.deal.title).contains(TextNorm.normalize(queryStems))
             }
+            // Disliked deals and hidden categories are already left out of `ranked`.
+            val toRate = ranked.filter { it.deal.id !in prefs.likedIds }
             val myList = ranked.filter { it.deal.id in prefs.likedIds }
                 .sortedWith(compareBy<ScoredDeal> { it.deal.store }.thenBy { it.deal.category }.thenBy { it.deal.title })
-            return Lists(forYou, all, myList)
+            return Lists(forYou = forYou, all = all, toRate = toRate, myList = myList)
         }
     }
 }

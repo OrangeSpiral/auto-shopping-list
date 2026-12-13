@@ -56,7 +56,7 @@ import com.autoshoplist.data.Store
 import com.autoshoplist.prefs.CategoryChoice
 import com.autoshoplist.prefs.ScoredDeal
 
-private enum class DealTab(val title: String) { FOR_YOU("For you"), ALL("All"), MY_LIST("My list") }
+private enum class DealTab(val title: String) { FOR_YOU("For you"), ALL("All"), TO_RATE("To rate"), MY_LIST("My list") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,13 +98,19 @@ fun MainScreen(state: UiState, viewModel: MainViewModel, onOpenSettings: () -> U
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            val counts = listOf(state.lists.forYou.size, state.lists.all.size, state.lists.myList.size)
+            val counts = listOf(state.lists.forYou.size, state.lists.all.size, state.lists.toRate.size, state.lists.myList.size)
             PrimaryTabRow(selectedTabIndex = tabIndex) {
                 DealTab.entries.forEachIndexed { index, t ->
                     Tab(
                         selected = index == tabIndex,
                         onClick = { tabIndex = index },
-                        text = { Text("${t.title} (${counts[index]})", maxLines = 1) },
+                        // Four tabs: name and count on two lines so both fit on a phone screen.
+                        text = {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(t.title, maxLines = 1)
+                                Text("${counts[index]}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        },
                     )
                 }
             }
@@ -205,6 +211,7 @@ private fun DealList(tab: DealTab, state: UiState, viewModel: MainViewModel, onO
     val items: List<ScoredDeal> = when (tab) {
         DealTab.FOR_YOU -> state.lists.forYou
         DealTab.ALL -> state.lists.all
+        DealTab.TO_RATE -> state.lists.toRate
         DealTab.MY_LIST -> state.lists.myList
     }
     if (items.isEmpty()) {
@@ -215,6 +222,7 @@ private fun DealList(tab: DealTab, state: UiState, viewModel: MainViewModel, onO
                 action = "Open settings" to onOpenSettings,
             )
             DealTab.ALL -> EmptyState("No deals match", "Try another search or store.")
+            DealTab.TO_RATE -> EmptyState("All rated", "You have given 👍 or 👎 to every deal. New deals show up here after the next update.")
             DealTab.MY_LIST -> EmptyState("Your list is empty", "Tap 👍 on a deal to add it here. Tick items off while you shop.")
         }
         return
@@ -227,7 +235,16 @@ private fun DealList(tab: DealTab, state: UiState, viewModel: MainViewModel, onO
     ) {
         when (tab) {
             DealTab.FOR_YOU -> dealItems(items, state, viewModel)
-            DealTab.ALL -> {
+            DealTab.ALL, DealTab.TO_RATE -> {
+                if (tab == DealTab.TO_RATE) {
+                    item(key = "to-rate-hint") {
+                        Text(
+                            "Deals you haven't rated yet. Tap 👍 or 👎 and the deal leaves this list; the app learns from it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 val groups = items.groupBy { it.deal.category }
                 val order = groups.keys.sortedWith(
                     compareBy<Category> { prefs.choiceFor(it) != CategoryChoice.LIKE }
