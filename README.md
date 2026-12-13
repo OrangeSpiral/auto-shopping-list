@@ -1,0 +1,68 @@
+# AutoShopList — automated shopping list
+
+An Android app that collects this week's **IKI** and **MAXIMA** deals (Lithuania) and shows only the ones that matter to you. It learns what you like from 👍 and 👎, so you no longer have to scroll through two store apps every week.
+
+## Features
+
+- **For you**: deals from both stores ranked for you. Liked categories and keywords always show up; everything else has to earn its place.
+- **Learns from you**: 👍 a deal and similar products (same words, brand, category) move up; 👎 hides it and lowers similar ones. Everything can be undone.
+- **All deals**: every current deal, grouped by category, with search (`pienas`, `kava`, `Nivea`…) and a store filter.
+- **My list**: deals you liked, grouped by store, with tick boxes for use in the shop.
+- **Automatic updates**: a background job checks the stores every few hours. IKI publishes new deals on Mondays and MAXIMA on Tuesdays; when a new set appears you get a notification like *"New IKI deals: 12 deals picked for you"*.
+- **Private**: no account or server. Your choices are stored only on the phone.
+
+## How it works
+
+| Store  | Source | What is read |
+|--------|--------|--------------|
+| IKI    | `https://iki.lt/wp-json/iki-app/v1/promos` (public JSON feed) | title, description, price, old price, % off, category, image, valid dates |
+| MAXIMA | `https://www.maxima.lt/pasiulymai` (public offers page) | offer cards: title, price, old price, % off or bundle, unit price, category, image, end date |
+
+Both stores' categories are mapped onto one shared list (dairy & eggs, cosmetics & hygiene, flowers & plants, …).
+
+Ranking (`prefs/Ranker.kt`) adds up:
+
+- +3 for a category you marked **Like** (categories marked **Hide** are removed)
+- +5 when an "always show" keyword matches (a "never show" keyword removes the deal)
+- learned category weight (−3…+3) and learned word weights (−6…+6), updated by 👍/👎
+- up to +2.5 for the size of the discount
+
+Deals scoring 3 or more go to **For you**. Words are compared by stem with Lithuanian endings removed, so `pienas`, `pieno` and `pieniškas` match.
+
+## Project layout
+
+```
+app/src/main/java/com/autoshoplist/
+├── data/            Deal model, categories, cache, repository
+│   └── source/      IKI and MAXIMA parsers, HTTP
+├── prefs/           Preferences, text stemming, ranking & learning
+├── work/            Background refresh (WorkManager) and notifications
+└── ui/              Jetpack Compose screens
+```
+
+## Build and install
+
+Requirements: JDK 17+ and the Android SDK (platform 37).
+
+```bash
+./gradlew testDebugUnitTest     # unit tests
+./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+To also check that both live websites still parse:
+
+```bash
+LIVE_TESTS=1 ./gradlew testDebugUnitTest --tests '*LiveSourcesTest*'
+```
+
+The release build is signed with the local debug key so it can be installed directly. Use your own signing config before distributing it.
+
+## Notes
+
+- AutoShopList is not affiliated with IKI or MAXIMA. It only reads their public offer pages, about four times a day.
+- If a store changes its website, the parser for that store has to be updated. The live test shows when that happens.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

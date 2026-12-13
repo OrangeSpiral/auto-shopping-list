@@ -1,0 +1,139 @@
+package com.autoshoplist.prefs
+
+import com.autoshoplist.data.Deal
+
+data class ScoredDeal(val deal: Deal, val score: Double, val reason: String?)
+
+/**
+ * Decides how interesting each deal is for the user and learns from thumbs up / thumbs down.
+ *
+ * Score parts:
+ *  - category the user likes: +3 (hidden categories are removed entirely)
+ *  - a "always show" keyword matches: +5 (a "never show" keyword removes the deal)
+ *  - learned category weight: −3…+3
+ *  - learned word weights (brands, product names): −6…+6 in total
+ *  - discount size: up to +2.5
+ * Deals scoring at least [FOR_YOU_THRESHOLD] appear in "For you". Deals in a liked category or
+ * matching a keyword always do, unless the user gave that exact deal a thumbs down.
+ */
+object Ranker {
+
+    const val FOR_YOU_THRESHOLD = 3.0
+    const val CATEGORY_LIKE_BONUS = 3.0
+    const val KEYWORD_BONUS = 5.0
+    const val LIKED_BONUS = 100.0
+
+    private const val CATEGORY_STEP = 0.6
+    private const val STEM_STEP = 2.0
+    private const val CATEGORY_LIMIT = 3.0
+    private const val STEM_LIMIT = 6.0
+    private const val STEM_TOTAL_LIMIT = 6.0
+
+    private val stemCache = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+
+    fun stemsOf(deal: Deal): Set<String> {
+        val text = deal.title + " " + deal.details
+        if (stemCache.size > 5_000) stemCache.clear()
+        return stemCache.getOrPut(text) { TextNorm.stems(text) }
+    }
+
+    /** Null means the deal must be hidden. */
+    fun score(deal: Deal, prefs: Preferences): ScoredDeal? {
+        if (deal.id in prefs.dislikedIds) return null
+        val choice = prefs.choiceFor(deal.category)
+        val stems = stemsOf(deal)
+        val liked = deal.id in prefs.likedIds
+        if (!liked && prefs.hideKeywords.any { TextNorm.matches(it, stems) }) return null
+        if (!liked && choice == CategoryChoice.HIDE) return null
+
+        var score = 0.0
+        var reason: String? = null
+
+        val keyword = prefs.likeKeywords.firstOrNull { TextNorm.matches(it, stems) }
+        if (keyword != null) {
+            score += KEYWORD_BONUS
+            reason = "Matches “$keyword”"
+        }
+        if (choice == CategoryChoice.LIKE) {
+            score += CATEGORY_LIKE_BONUS
+            if (reason == null) reason = "You like ${deal.category.label.lowercase()}"
+        }
+
+        val learnedCategory = prefs.learnedCategories[deal.category] ?: 0.0
+        score += learnedCategory
+
+        var stemScore = 0.0
+        var bestStem: Pair<String, Double>? = null
+        for (s in stems) {
+            val w = prefs.learnedStems[s] ?: continue
+            stemScore += w
+            if (w > 0 && (bestStem == null || w > bestStem.second)) bestStem = s to w
+        }
+        stemScore = stemScore.coerceIn(-STEM_TOTAL_LIMIT, STEM_TOTAL_LIMIT)
+        score += stemScore
+        if (reason == null && bestStem != null && stemScore >= 1.0) reason = "Similar to deals you liked"
+        if (reason == null && learnedCategory >= 1.0) reason = "You often like ${deal.category.label.lowercase()}"
+
+        score += discountBonus(deal)
+        // What the user chose explicitly (a liked category or keyword) always stays in "For you";
+        // learning only changes the order there. A single 👎 removes just that one deal.
+        if (keyword != null || choice == CategoryChoice.LIKE) score = maxOf(score, FOR_YOU_THRESHOLD)
+        if (liked) {
+            score += LIKED_BONUS
+            reason = "On your list"
+        }
+        return ScoredDeal(deal, score, reason)
+    }
+
+    private fun discountBonus(deal: Deal): Double {
+        val pct = deal.effectiveDiscount ?: if (deal.offerLabel?.contains("+") == true) 50 else 0
+        return (pct / 20.0).coerceIn(0.0, 2.5)
+    }
+
+    /** All visible deals, best first. */
+    fun rankAll(deals: List<Deal>, prefs: Preferences): List<ScoredDeal> =
+        deals.mapNotNull { score(it, prefs) }.sortedWith(
+            compareByDescending<ScoredDeal> { it.score }.thenBy { it.deal.title },
+        )
+
+    /** The personal list: deals that clear the threshold. */
+    fun forYou(deals: List<Deal>, prefs: Preferences): List<ScoredDeal> =
+        rankAll(deals, prefs).filter { it.score >= FOR_YOU_THRESHOLD }
+
+    /** Thumbs up. Pressing it again undoes it. */
+    fun toggleLike(prefs: Preferences, deal: Deal): Preferences =
+        if (deal.id in prefs.likedIds) {
+            learn(prefs, deal, -1.0).copy(likedIds = prefs.likedIds - deal.id, checkedIds = prefs.checkedIds - deal.id)
+        } else {
+            val base = if (deal.id in prefs.dislikedIds) learn(prefs, deal, +1.0) else prefs
+            learn(base, deal, +1.0).copy(likedIds = prefs.likedIds + deal.id, dislikedIds = prefs.dislikedIds - deal.id)
+        }
+
+    /** Thumbs down: hides the deal and lowers similar ones. Pressing it again undoes it. */
+    fun toggleDislike(prefs: Preferences, deal: Deal): Preferences =
+        if (deal.id in prefs.dislikedIds) {
+            learn(prefs, deal, +1.0).copy(dislikedIds = prefs.dislikedIds - deal.id)
+        } else {
+            val base = if (deal.id in prefs.likedIds) learn(prefs, deal, -1.0) else prefs
+            learn(base, deal, -1.0).copy(
+                dislikedIds = prefs.dislikedIds + deal.id,
+                likedIds = prefs.likedIds - deal.id,
+                checkedIds = prefs.checkedIds - deal.id,
+            )
+        }
+
+    private fun learn(prefs: Preferences, deal: Deal, direction: Double): Preferences {
+        val categories = prefs.learnedCategories.toMutableMap()
+        val c = ((categories[deal.category] ?: 0.0) + direction * CATEGORY_STEP).coerceIn(-CATEGORY_LIMIT, CATEGORY_LIMIT)
+        if (c == 0.0) categories.remove(deal.category) else categories[deal.category] = round(c)
+
+        val stems = prefs.learnedStems.toMutableMap()
+        for (s in stemsOf(deal)) {
+            val v = ((stems[s] ?: 0.0) + direction * STEM_STEP).coerceIn(-STEM_LIMIT, STEM_LIMIT)
+            if (round(v) == 0.0) stems.remove(s) else stems[s] = round(v)
+        }
+        return prefs.copy(learnedCategories = categories, learnedStems = stems)
+    }
+
+    private fun round(v: Double) = Math.round(v * 100) / 100.0
+}

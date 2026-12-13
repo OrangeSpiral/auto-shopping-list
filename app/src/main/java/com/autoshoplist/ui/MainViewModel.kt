@@ -1,0 +1,190 @@
+package com.autoshoplist.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.autoshoplist.AutoShopListApp
+import com.autoshoplist.data.Category
+import com.autoshoplist.data.Deal
+import com.autoshoplist.data.DealSnapshot
+import com.autoshoplist.data.Store
+import com.autoshoplist.prefs.CategoryChoice
+import com.autoshoplist.prefs.Preferences
+import com.autoshoplist.prefs.Ranker
+import com.autoshoplist.prefs.ScoredDeal
+import com.autoshoplist.prefs.TextNorm
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+data class Lists(
+    val forYou: List<ScoredDeal> = emptyList(),
+    val all: List<ScoredDeal> = emptyList(),
+    val myList: List<ScoredDeal> = emptyList(),
+)
+
+data class UiState(
+    val loaded: Boolean = false,
+    val refreshing: Boolean = false,
+    val prefs: Preferences = Preferences(),
+    val snapshot: DealSnapshot = DealSnapshot(),
+    val storeFilter: Store? = null,
+    val query: String = "",
+    val lists: Lists = Lists(),
+    val errors: Map<Store, String> = emptyMap(),
+)
+
+data class UserMessage(val text: String, val undo: (() -> Unit)? = null)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application as AutoShopListApp
+    private val repository = app.repository
+    private val prefsStore = app.preferencesStore
+
+    private val snapshot = MutableStateFlow(DealSnapshot())
+    private val prefs = MutableStateFlow(Preferences())
+    private val storeFilter = MutableStateFlow<Store?>(null)
+    private val query = MutableStateFlow("")
+    private val status = MutableStateFlow(Status())
+
+    private data class Status(val loaded: Boolean = false, val refreshing: Boolean = false, val errors: Map<Store, String> = emptyMap())
+
+    private val _messages = MutableSharedFlow<UserMessage>(extraBufferCapacity = 4)
+    val messages: SharedFlow<UserMessage> = _messages
+
+    val state: StateFlow<UiState> = combine(snapshot, prefs, storeFilter, query, status) { snap, p, store, q, st ->
+        UiState(
+            loaded = st.loaded,
+            refreshing = st.refreshing,
+            prefs = p,
+            snapshot = snap,
+            storeFilter = store,
+            query = q,
+            lists = buildLists(snap, p, store, q),
+            errors = st.errors,
+        )
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            val snap = repository.load()
+            snapshot.value = snap
+            prefs.value = prefsStore.load()
+            status.value = status.value.copy(loaded = true)
+            refreshIfStale()
+        }
+    }
+
+    /** Downloads again when either store's saved deals are older than a few hours. */
+    fun refreshIfStale() {
+        if (!status.value.loaded) return
+        val snap = snapshot.value
+        val oldest = Store.entries.minOf { snap.updatedAt[it] ?: 0L }
+        if (System.currentTimeMillis() - oldest > STALE_AFTER_MS) refresh(userInitiated = false)
+    }
+
+    fun refresh(userInitiated: Boolean = true) {
+        if (status.value.refreshing) return
+        status.value = status.value.copy(refreshing = true)
+        viewModelScope.launch {
+            val result = repository.refresh()
+            snapshot.value = result.snapshot
+            val currentIds = result.snapshot.deals.mapTo(HashSet()) { it.id }
+            if (result.errors.isEmpty()) updatePrefs { it.pruneIds(currentIds) }
+            status.value = status.value.copy(refreshing = false, errors = result.errors)
+            if (result.errors.isNotEmpty()) {
+                val stores = result.errors.keys.joinToString(" and ") { it.label }
+                _messages.tryEmit(UserMessage("Couldn't update $stores. Showing the last saved deals."))
+            } else if (userInitiated) {
+                _messages.tryEmit(UserMessage("Deals are up to date"))
+            }
+        }
+    }
+
+    fun setStoreFilter(store: Store?) { storeFilter.value = store }
+    fun setQuery(text: String) { query.value = text }
+
+    fun toggleLike(deal: Deal) {
+        val before = prefs.value
+        updatePrefs { Ranker.toggleLike(it, deal) }
+        if (deal.id !in before.likedIds) {
+            _messages.tryEmit(UserMessage("Added to My list. You'll see more like this.", undo = { restore(before) }))
+        }
+    }
+
+    fun toggleDislike(deal: Deal) {
+        val before = prefs.value
+        updatePrefs { Ranker.toggleDislike(it, deal) }
+        if (deal.id !in before.dislikedIds) {
+            _messages.tryEmit(UserMessage("Hidden. You'll see fewer deals like this.", undo = { restore(before) }))
+        }
+    }
+
+    fun toggleChecked(deal: Deal) = updatePrefs {
+        it.copy(checkedIds = if (deal.id in it.checkedIds) it.checkedIds - deal.id else it.checkedIds + deal.id)
+    }
+
+    fun clearChecked() = updatePrefs { it.copy(checkedIds = emptySet()) }
+
+    fun setCategoryChoice(category: Category, choice: CategoryChoice) = updatePrefs {
+        it.copy(categoryChoices = it.categoryChoices + (category to choice))
+    }
+
+    fun addKeyword(word: String, like: Boolean) {
+        val clean = word.trim()
+        if (clean.isEmpty() || TextNorm.normalize(clean).isEmpty()) return
+        updatePrefs {
+            if (like) it.copy(likeKeywords = (it.likeKeywords - clean) + clean, hideKeywords = it.hideKeywords - clean)
+            else it.copy(hideKeywords = (it.hideKeywords - clean) + clean, likeKeywords = it.likeKeywords - clean)
+        }
+    }
+
+    fun removeKeyword(word: String) = updatePrefs {
+        it.copy(likeKeywords = it.likeKeywords - word, hideKeywords = it.hideKeywords - word)
+    }
+
+    fun setNotifications(enabled: Boolean) = updatePrefs { it.copy(notificationsEnabled = enabled) }
+
+    fun finishOnboarding() = updatePrefs { it.copy(onboarded = true) }
+
+    fun resetLearning() {
+        updatePrefs { it.copy(learnedCategories = emptyMap(), learnedStems = emptyMap(), dislikedIds = emptySet()) }
+        _messages.tryEmit(UserMessage("Learning was reset. Your categories and keywords are kept."))
+    }
+
+    private fun restore(previous: Preferences) = updatePrefs { previous }
+
+    private fun updatePrefs(transform: (Preferences) -> Preferences) {
+        val next = transform(prefs.value)
+        prefs.value = next
+        viewModelScope.launch(Dispatchers.IO) { prefsStore.save(next) }
+    }
+
+    companion object {
+        private const val STALE_AFTER_MS = 3 * 60 * 60 * 1000L
+
+        fun buildLists(snapshot: DealSnapshot, prefs: Preferences, store: Store?, query: String): Lists {
+            val today = LocalDate.now()
+            val active = snapshot.deals.filter { it.isActiveOn(today) && (store == null || it.store == store) }
+            val ranked = Ranker.rankAll(active, prefs)
+            val forYou = ranked.filter { it.score >= Ranker.FOR_YOU_THRESHOLD }
+            val queryStems = query.trim()
+            val all = if (queryStems.isEmpty()) ranked else ranked.filter { s ->
+                TextNorm.matches(queryStems, Ranker.stemsOf(s.deal)) ||
+                    TextNorm.normalize(s.deal.title).contains(TextNorm.normalize(queryStems))
+            }
+            val myList = ranked.filter { it.deal.id in prefs.likedIds }
+                .sortedWith(compareBy<ScoredDeal> { it.deal.store }.thenBy { it.deal.category }.thenBy { it.deal.title })
+            return Lists(forYou, all, myList)
+        }
+    }
+}

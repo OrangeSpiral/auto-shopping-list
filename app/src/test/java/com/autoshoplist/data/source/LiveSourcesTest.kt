@@ -1,0 +1,39 @@
+package com.autoshoplist.data.source
+
+import com.autoshoplist.data.Category
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.time.LocalDate
+
+/**
+ * Checks the real store websites. Skipped by default; run with
+ * `LIVE_TESTS=1 ./gradlew testDebugUnitTest --tests '*LiveSourcesTest*'`.
+ */
+class LiveSourcesTest {
+
+    private fun live() = assumeTrue("Set LIVE_TESTS=1 to run", System.getenv("LIVE_TESTS") == "1")
+
+    @Test
+    fun ikiFeedHasDeals() {
+        live()
+        val deals = IkiParser.parse(Http.get(IkiParser.FEED_URL, "application/json"))
+        println("IKI: ${deals.size} deals, ${deals.groupingBy { it.category }.eachCount()}")
+        assertTrue("expected many IKI deals, got ${deals.size}", deals.size > 50)
+        assertTrue(deals.count { it.category != Category.OTHER } > deals.size * 0.9)
+        assertTrue(deals.count { it.price != null || it.effectiveDiscount != null } > deals.size * 0.8)
+        assertTrue(deals.all { it.validTo != null })
+    }
+
+    @Test
+    fun maximaPageHasDeals() {
+        live()
+        val deals = MaximaParser.parse(Http.get(MaximaParser.PAGE_URL, "text/html"), LocalDate.now())
+        println("MAXIMA: ${deals.size} deals, ${deals.groupingBy { it.category }.eachCount()}")
+        assertTrue("expected many MAXIMA deals, got ${deals.size}", deals.size > 50)
+        assertTrue(deals.count { it.category != Category.OTHER } > deals.size * 0.8)
+        assertTrue(deals.count { it.price != null || it.effectiveDiscount != null } > deals.size * 0.9)
+        assertTrue(deals.count { it.imageUrl != null } > deals.size * 0.9)
+        assertTrue(deals.all { it.validTo != null })
+    }
+}
