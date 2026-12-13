@@ -73,8 +73,8 @@ fun SettingsScreen(state: UiState, viewModel: MainViewModel, onBack: () -> Unit)
             HorizontalDivider()
             Text("Updates", style = MaterialTheme.typography.titleSmall)
             Text(
-                "IKI publishes new deals on Mondays, MAXIMA on Tuesdays. The app downloads them when you open it, " +
-                    "and quietly twice a day on Wi-Fi so the list is ready. It never sends notifications.",
+                "IKI publishes new deals on Mondays, MAXIMA on Tuesdays. The app checks both stores each time you open it " +
+                    "and never runs in the background or sends notifications.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

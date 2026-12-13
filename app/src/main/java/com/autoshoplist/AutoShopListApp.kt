@@ -2,9 +2,10 @@ package com.autoshoplist
 
 import android.app.Application
 import android.app.NotificationManager
+import android.app.job.JobScheduler
+import android.os.Build
 import com.autoshoplist.data.DealRepository
 import com.autoshoplist.prefs.PreferencesStore
-import com.autoshoplist.work.RefreshWorker
 
 class AutoShopListApp : Application() {
 
@@ -13,14 +14,22 @@ class AutoShopListApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        removeOldNotifications()
-        RefreshWorker.schedule(this)
+        removeOldBackgroundWork()
     }
 
-    /** Version 1.0.0 had deal notifications; clear its leftover notification and channel. */
-    private fun removeOldNotifications() {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.cancelAll()
-        manager.deleteNotificationChannel("new_deals")
+    /**
+     * Deals are only downloaded while the app is open. Older versions had a background job and
+     * notifications; remove whatever they left behind (the job, its database, the notification channel).
+     */
+    private fun removeOldBackgroundWork() {
+        getSystemService(JobScheduler::class.java)?.let { scheduler ->
+            // The old job lives in WorkManager's own namespace, which cancelAll() does not reach on Android 14+.
+            if (Build.VERSION.SDK_INT >= 34) scheduler.cancelInAllNamespaces() else scheduler.cancelAll()
+        }
+        if (getDatabasePath("androidx.work.workdb").exists()) deleteDatabase("androidx.work.workdb")
+        getSystemService(NotificationManager::class.java)?.run {
+            cancelAll()
+            deleteNotificationChannel("new_deals")
+        }
     }
 }

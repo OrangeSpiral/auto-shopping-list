@@ -80,20 +80,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             snapshot.value = snap
             prefs.value = prefsStore.load()
             status.value = status.value.copy(loaded = true)
-            refreshIfStale()
+            refreshOnOpen()
         }
     }
 
-    /** Downloads again when either store's saved deals are older than a few hours. */
-    fun refreshIfStale() {
-        if (!status.value.loaded) return
-        val snap = snapshot.value
-        val oldest = Store.entries.minOf { snap.updatedAt[it] ?: 0L }
-        if (System.currentTimeMillis() - oldest > STALE_AFTER_MS) refresh(userInitiated = false)
+    private var lastCheckMs = 0L
+
+    /**
+     * Called whenever the app comes to the screen. Deals are only ever downloaded here (or by the
+     * refresh button), never in the background. Quickly switching away and back does not download again.
+     */
+    fun refreshOnOpen() {
+        if (!status.value.loaded) return // init calls this again once saved data is loaded
+        if (System.currentTimeMillis() - lastCheckMs < RECHECK_AFTER_MS) return
+        refresh(userInitiated = false)
     }
 
     fun refresh(userInitiated: Boolean = true) {
         if (status.value.refreshing) return
+        lastCheckMs = System.currentTimeMillis()
+        val hadDeals = snapshot.value.deals.isNotEmpty()
         status.value = status.value.copy(refreshing = true)
         viewModelScope.launch {
             val result = repository.refresh()
@@ -104,8 +110,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (result.errors.isNotEmpty()) {
                 val stores = result.errors.keys.joinToString(" and ") { it.label }
                 _messages.tryEmit(UserMessage("Couldn't update $stores. Showing the last saved deals."))
-            } else if (userInitiated) {
-                _messages.tryEmit(UserMessage("Deals are up to date"))
+            } else if (hadDeals && result.storesWithNewDeals.isNotEmpty()) {
+                val stores = result.storesWithNewDeals.joinToString(" and ") { it.label }
+                _messages.tryEmit(UserMessage("New $stores deals are here"))
+            } else if (hadDeals) {
+                _messages.tryEmit(UserMessage(if (userInitiated) "Deals are up to date" else "You have the latest deals"))
             }
         }
     }
@@ -168,7 +177,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     companion object {
-        private const val STALE_AFTER_MS = 3 * 60 * 60 * 1000L
+        /** Coming back within this time (e.g. after switching apps) does not download again. */
+        private const val RECHECK_AFTER_MS = 10 * 60 * 1000L
 
         fun buildLists(snapshot: DealSnapshot, prefs: Preferences, store: Store?, query: String): Lists {
             val today = LocalDate.now()

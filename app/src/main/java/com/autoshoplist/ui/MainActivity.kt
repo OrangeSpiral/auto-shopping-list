@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.autoshoplist.ui.theme.AutoShopListTheme
-import com.autoshoplist.work.RefreshWorker
 
 class MainActivity : ComponentActivity() {
 
@@ -27,15 +26,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
-            // Debug builds only: lets on-device UI checks run while the test phone is locked,
-            // and `adb shell am start ... --ez run_background_check true` runs the background job now.
+            // Debug builds only: lets on-device UI checks run while the test phone is locked.
             setShowWhenLocked(true)
             setTurnScreenOn(true)
-            if (intent.getBooleanExtra("run_background_check", false)) {
-                RefreshWorker.runNow(this)
-                finish()
-                return
-            }
         }
         enableEdgeToEdge()
         setContent {
@@ -56,9 +49,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        // Coming back to the app after a while: get the latest deals if the saved ones are old.
-        viewModel.refreshIfStale()
+    override fun onStart() {
+        super.onStart()
+        // Every time the app is opened, check the stores for new deals.
+        viewModel.refreshOnOpen()
     }
 }

@@ -1,21 +1,28 @@
 package com.autoshoplist.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
@@ -38,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -100,6 +108,9 @@ fun MainScreen(state: UiState, viewModel: MainViewModel, onOpenSettings: () -> U
                     )
                 }
             }
+            AnimatedVisibility(visible = state.refreshing && state.snapshot.deals.isNotEmpty()) {
+                CheckingBanner()
+            }
             StoreFilterRow(state.storeFilter, viewModel::setStoreFilter)
             if (tab == DealTab.ALL) {
                 OutlinedTextField(
@@ -119,14 +130,20 @@ fun MainScreen(state: UiState, viewModel: MainViewModel, onOpenSettings: () -> U
                 )
             }
             PullToRefreshBox(
-                isRefreshing = state.refreshing,
+                // The "Checking for new deals" banner shows progress, so the pull indicator just springs back.
+                isRefreshing = false,
                 onRefresh = { viewModel.refresh() },
                 modifier = Modifier.fillMaxSize(),
             ) {
                 when {
                     !state.loaded || (state.snapshot.deals.isEmpty() && state.refreshing) -> Centered {
                         CircularProgressIndicator()
-                        Text("Getting this week's deals…", modifier = Modifier.padding(top = 12.dp))
+                        Text("Checking for new deals…", modifier = Modifier.padding(top = 12.dp))
+                        Text(
+                            "Give us a second",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     state.snapshot.deals.isEmpty() -> EmptyState(
                         "No deals downloaded yet",
@@ -140,9 +157,35 @@ fun MainScreen(state: UiState, viewModel: MainViewModel, onOpenSettings: () -> U
 }
 
 private fun statusLine(state: UiState): String = when {
-    state.refreshing -> "Updating…"
+    state.refreshing -> "Checking for new deals…"
     state.snapshot.updatedAt.isEmpty() -> "Not updated yet"
     else -> "Updated ${Format.updated(state.snapshot.updatedAt.values.maxOrNull())}"
+}
+
+@Composable
+private fun CheckingBanner() {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                "Give us a second, checking IKI and MAXIMA for new deals…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+        LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
+    }
 }
 
 @Composable
