@@ -153,14 +153,22 @@ fun MainScreen(state: UiState, viewModel: MainViewModel, onOpenSettings: () -> U
             }
             StoreFilterRow(state.storeFilter, viewModel::setStoreFilter)
             if (tab == DealTab.ALL) {
+                // The box keeps its own text so typing shows up at once. The filtered list is worked out in
+                // the background and arrives a moment later; feeding that slower value back into the box made
+                // the keyboard's cursor jump back a character while typing.
+                var searchText by rememberSaveable { mutableStateOf(state.query) }
+                val setSearch: (String) -> Unit = {
+                    searchText = it
+                    viewModel.setQuery(it)
+                }
                 OutlinedTextField(
-                    value = state.query,
-                    onValueChange = viewModel::setQuery,
+                    value = searchText,
+                    onValueChange = setSearch,
                     placeholder = { Text("Search deals, e.g. pienas") },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
                     trailingIcon = {
-                        if (state.query.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.setQuery("") }) {
+                        if (searchText.isNotEmpty()) {
+                            IconButton(onClick = { setSearch("") }) {
                                 Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear search")
                             }
                         }
