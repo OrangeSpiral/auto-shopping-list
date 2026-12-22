@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.autoshoplist.R
+import com.autoshoplist.data.Store
 
 /** Dark navy: headers, main text, selection. */
 val Ink = Color(0xFF1C2340)
@@ -34,9 +35,18 @@ val Lavender = Color(0xFFDFE4F5)
 val QuietButton = Color(0xFFEEF0F5)
 val OnQuietButton = Color(0xFF4A5170)
 
-/** The one blue pair for all products: [BlueLight] behind pictures and on buttons, [BlueDark] for headings and pressed buttons. */
+/** The app's blue, used for headings and settings, and for MAXIMA products. */
 val BlueLight = Color(0xFFCFE3FA)
 val BlueDark = Color(0xFF1D4F91)
+
+/** [light] goes behind pictures and on buttons, [dark] on icons, headings and pressed buttons. */
+data class StoreColors(val light: Color, val dark: Color)
+
+/** Each store has its own tint, so its products are easy to recognise. */
+fun storeColors(store: Store): StoreColors = when (store) {
+    Store.IKI -> StoreColors(Color(0xFFCBEDCF), Color(0xFF1B6636))
+    Store.MAXIMA -> StoreColors(BlueLight, BlueDark)
+}
 
 @OptIn(ExperimentalTextApi::class)
 private fun jakarta(weight: FontWeight) = Font(

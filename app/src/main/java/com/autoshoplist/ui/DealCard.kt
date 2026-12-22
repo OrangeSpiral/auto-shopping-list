@@ -29,10 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,12 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.LocalTextStyle
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.transformations
 import com.autoshoplist.R
 import com.autoshoplist.data.Deal
 import com.autoshoplist.prefs.Reason
 import com.autoshoplist.prefs.ScoredDeal
-import com.autoshoplist.ui.theme.BlueDark
-import com.autoshoplist.ui.theme.BlueLight
 import com.autoshoplist.ui.theme.Ink
 import com.autoshoplist.ui.theme.Line
 import com.autoshoplist.ui.theme.Muted
@@ -63,6 +62,8 @@ import com.autoshoplist.ui.theme.OnQuietButton
 import com.autoshoplist.ui.theme.Outline
 import com.autoshoplist.ui.theme.QuietButton
 import com.autoshoplist.ui.theme.Raspberry
+import com.autoshoplist.ui.theme.StoreColors
+import com.autoshoplist.ui.theme.storeColors
 
 private val CardShape = RoundedCornerShape(22.dp)
 
@@ -145,6 +146,7 @@ fun DealCard(
     onSelect: (() -> Unit)? = null,
 ) {
     val deal = scored.deal
+    val colors = storeColors(deal.store)
     val styles = cardStyles()
     val tick = selected ?: checked
     val press = when {
@@ -164,11 +166,11 @@ fun DealCard(
             .alpha(if (checked == true) 0.55f else 1f)
             .shadow(if (selected == true || checked == true) 0.dp else 3.dp, CardShape, ambientColor = Ink.copy(alpha = 0.3f), spotColor = Ink.copy(alpha = 0.3f))
             .clip(CardShape)
-            .background(if (selected == true) BlueLight else Color.White)
+            .background(if (selected == true) colors.light else Color.White)
             .border(if (selected == true) 3.dp else 1.dp, if (selected == true) Ink else Line, CardShape)
             .then(press),
     ) {
-        Picture(deal, tick)
+        Picture(deal, colors, tick)
         Column(Modifier.padding(horizontal = CardTextPadding, vertical = 9.dp)) {
             Text(
                 deal.title,
@@ -205,16 +207,16 @@ fun DealCard(
                     CardButton(
                         R.drawable.ic_thumb_up,
                         label = if (liked) "Išimti iš sąrašo" else "Patinka",
-                        background = if (liked) BlueDark else BlueLight,
-                        foreground = if (liked) Color.White else BlueDark,
+                        background = if (liked) colors.dark else colors.light,
+                        foreground = if (liked) Color.White else colors.dark,
                         onClick = onLike,
                         modifier = Modifier.weight(1f),
                     )
                     CardButton(
                         R.drawable.ic_thumb_down,
                         label = "Nepatinka",
-                        background = BlueLight,
-                        foreground = BlueDark,
+                        background = colors.light,
+                        foreground = colors.dark,
                         onClick = onDislike,
                         modifier = Modifier.weight(1f),
                     )
@@ -234,17 +236,19 @@ fun DealCard(
     }
 }
 
-/** The product photo on light blue, with the discount and (when used) the tick on top. */
+/** The product photo on the store's colour, with the discount and (when used) the tick on top. */
 @Composable
-private fun Picture(deal: Deal, tick: Boolean?) {
-    Box(Modifier.fillMaxWidth().height(104.dp).background(BlueLight)) {
+private fun Picture(deal: Deal, colors: StoreColors, tick: Boolean?) {
+    Box(Modifier.fillMaxWidth().height(104.dp).background(colors.light)) {
         if (deal.imageUrl != null) {
+            val context = LocalContext.current
+            val photo = remember(context, deal.imageUrl) {
+                ImageRequest.Builder(context).data(deal.imageUrl).transformations(WhiteBackgroundRemover).build()
+            }
             AsyncImage(
-                model = deal.imageUrl,
+                model = photo,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                // The stores' photos have a white background; multiplying turns the white into the card's blue.
-                colorFilter = ColorFilter.tint(BlueLight, BlendMode.Multiply),
                 modifier = Modifier.fillMaxSize().padding(6.dp),
             )
         } else {

@@ -1,7 +1,7 @@
 package com.autoshoplist.ui
 
-import com.autoshoplist.ui.theme.BlueDark
-import com.autoshoplist.ui.theme.BlueLight
+import com.autoshoplist.data.Store
+import com.autoshoplist.ui.theme.storeColors
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,8 +55,11 @@ class FormatTest {
     }
 
     @Test
-    fun blueTextOnBlueIsReadable() {
-        val contrast = (BlueLight.luminance() + 0.05f) / (BlueDark.luminance() + 0.05f)
-        assertTrue("contrast is $contrast", contrast >= 4.5f)
+    fun iconsAreReadableOnEveryStoreColour() {
+        for (store in Store.entries) {
+            val (light, dark) = storeColors(store)
+            val contrast = (light.luminance() + 0.05f) / (dark.luminance() + 0.05f)
+            assertTrue("$store contrast is $contrast", contrast >= 4.5f)
+        }
     }
 }

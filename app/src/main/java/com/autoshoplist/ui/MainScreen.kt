@@ -99,6 +99,7 @@ import com.autoshoplist.ui.theme.Muted
 import com.autoshoplist.ui.theme.MutedNav
 import com.autoshoplist.ui.theme.OnInkMuted
 import com.autoshoplist.ui.theme.OnInkSoft
+import com.autoshoplist.ui.theme.storeColors
 
 private enum class DealTab(val title: String, @param:DrawableRes val icon: Int) {
     FOR_YOU("Tau", R.drawable.ic_star),
@@ -511,7 +512,7 @@ private fun LazyGridScope.shoppingList(items: List<ScoredDeal>, cards: CardConte
         }
     }
     for ((store, group) in items.groupBy { it.deal.store }) {
-        fullWidth("header-$store") { SectionHeader(store.label, group.size, color = Ink) }
+        fullWidth("header-$store") { SectionHeader(store.label, group.size, color = storeColors(store).dark) }
         itemsIndexed(group, key = { _, it -> it.deal.id }, contentType = { _, _ -> "card" }) { index, scored ->
             DealCard(
                 scored = scored,
