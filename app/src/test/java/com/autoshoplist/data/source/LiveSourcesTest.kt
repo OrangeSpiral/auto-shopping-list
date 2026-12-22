@@ -48,4 +48,18 @@ class LiveSourcesTest {
         priced.forEach { println("SIZE ${it.priceKey ?: it.packSize} << ${it.title} | ${it.details} | ${it.price} ${it.offerLabel} ${it.unitPrice}") }
         assertTrue("only ${followed.size} of ${priced.size}", followed.size > priced.size * 0.7)
     }
+
+    @Test
+    fun discountsWithoutAPriceCanBeFollowed() {
+        live()
+        val deals = IkiParser.parse(Http.get(IkiParser.FEED_URL, "application/json")) +
+            MaximaParser.parse(Http.get(MaximaParser.PAGE_URL, "text/html"), LocalDate.now())
+        val percent = deals.filter { it.price == null && it.discountPercent != null }
+        val followed = percent.filter { it.priceKey != null }
+        println("DISCOUNTS: ${deals.count { it.price == null }} without a price, ${percent.size} with a percentage, ${followed.size} followed")
+        followed.forEach { println("PERCENT ${it.priceKey} << ${it.title} | ${it.details} | ${it.discountPercent} ${it.offerLabel}") }
+        val mixed = followed.groupBy { it.priceKey }.filterValues { same -> same.distinctBy { it.discountPercent }.size > 1 }
+        assertTrue("two discounts under one key: $mixed", mixed.size <= 2)
+        assertTrue("only ${followed.size} of ${percent.size}", percent.isNotEmpty() && followed.size == percent.size)
+    }
 }

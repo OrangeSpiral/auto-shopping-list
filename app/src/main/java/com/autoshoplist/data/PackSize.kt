@@ -1,5 +1,6 @@
 package com.autoshoplist.data
 
+import com.autoshoplist.prefs.TextNorm
 import java.util.Locale
 
 /**
@@ -108,13 +109,31 @@ private val length = Regex("(\\d+)\\s*cm(?!\\p{L})")
 
 /**
  * Identifies a product of one exact size in one store, for comparing prices: 855 ml and 300 ml of the same mayonnaise
- * are two, and so are cream with 30 % and 15 % fat. Null when the deal has no price or its size is not clear.
+ * are two, and so are cream with 30 % and 15 % fat. Null when its size is not clear. Deals without a price are told apart
+ * by [discountKeyOf].
  */
 internal fun priceKeyOf(deal: Deal): String? {
-    if (deal.price == null) return null
+    if (deal.price == null) return discountKeyOf(deal)
     val size = deal.packSize as? PackSize.Known ?: return null
     val text = "${deal.title} | ${deal.details}".lowercase(Locale.ROOT)
     val extras = fat.findAll(text).map { it.groupValues[1].filterNot(Char::isWhitespace).replace(',', '.').replace('–', '-') + "%" } +
         length.findAll(text).map { it.groupValues[1] + "cm" }
     return (listOf(deal.productKey, size.key) + extras.distinct().sorted()).joinToString("|")
+}
+
+/**
+ * Identifies what a deal with only a percentage is for, often a whole brand ("Elementams DURACELL"). Several sizes are
+ * no problem here, but one clear size is kept apart. Null when the deal has no percentage either.
+ */
+private fun discountKeyOf(deal: Deal): String? {
+    if (deal.followedValue == null) return null
+    val what = when (deal.store) {
+        // IKI's details also list how many kinds there are, which changes from week to week.
+        Store.IKI -> (deal.packSize as? PackSize.Known)?.key
+        // MAXIMA's details are the rest of the name: "Sultims, nektarams ir sulčių gėrimams WELL DONE".
+        Store.MAXIMA -> TextNorm.normalize(deal.details)
+    }
+    // "Perkant 2 ar daugiau" is another offer than the same percentage without a condition.
+    val condition = deal.offerLabel?.takeIf { label -> label.any(Char::isDigit) }?.let(TextNorm::normalize)
+    return (listOf(deal.productKey, "%") + listOfNotNull(what, condition).filter { it.isNotEmpty() }).joinToString("|")
 }

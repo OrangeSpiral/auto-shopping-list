@@ -5,46 +5,66 @@ import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
 
-/** A stretch of days during which a product was on offer for one price. */
-data class PricePeriod(val from: LocalDate, val to: LocalDate, val price: Double)
+/** What is compared for a deal: its price or, when the store shows only "−30%", that percentage. */
+enum class Followed {
+    PRICE, DISCOUNT;
 
-/** How this week's price compares with the earlier ones. */
+    /** Whether [a] is the better offer: a lower price, or a bigger discount. */
+    fun better(a: Double, b: Double) = if (this == PRICE) a < b else a > b
+
+    fun best(values: List<Double>): Double = if (this == PRICE) values.min() else values.max()
+}
+
+/** A stretch of days during which a product was on offer at one [value]: euros, or per cent off (see [Followed]). */
+data class PricePeriod(val from: LocalDate, val to: LocalDate, val value: Double)
+
+/** How this week's price or discount compares with the earlier ones. */
 sealed interface PriceVerdict {
     /** Nothing to compare with yet. */
     data object First : PriceVerdict
-    data class Lowest(val span: Span) : PriceVerdict
-    data class CheaperBefore(val period: PricePeriod) : PriceVerdict
+    data class Best(val span: Span) : PriceVerdict
+    data class BetterBefore(val period: PricePeriod) : PriceVerdict
 
-    /** Always on offer for this same price. */
+    /** Always on offer for this same price or discount. */
     data object Same : PriceVerdict
 
     /** How far back the comparison reaches; [SO_FAR] while prices have not been saved for that long. */
     enum class Span { THREE_MONTHS, YEAR, SO_FAR }
 }
 
-/** Every price seen for one product, oldest first and the current one last. */
-data class PriceCheck(val periods: List<PricePeriod>, val verdict: PriceVerdict, /** Since when prices are saved. */ val since: LocalDate) {
-    val lowest: PricePeriod get() = periods.last { p -> p.price == periods.minOf { it.price } }
-    val average: Double get() = periods.map { it.price }.average()
+/** Every price (or discount) seen for one product, oldest first and the current one last. */
+data class PriceCheck(
+    val periods: List<PricePeriod>,
+    val verdict: PriceVerdict,
+    /** Since when prices, or discounts, are saved. */
+    val since: LocalDate,
+    val followed: Followed = Followed.PRICE,
+) {
+    val best: Double get() = followed.best(periods.map { it.value })
+    val average: Double get() = periods.map { it.value }.average()
 }
 
 /**
  * The prices the app has seen, per [Deal.priceKey]. The stores only publish current offers, so this grows from the day
- * the app started saving, and only in weeks when the app is opened.
+ * the app started saving, and only in weeks when the app is opened. Deals without a price have their discount saved
+ * instead, under keys of their own, so the two are never compared with each other.
  */
 data class PriceHistory(
     /** The day the first price was saved. */
     val since: LocalDate? = null,
     val products: Map<String, List<PricePeriod>> = emptyMap(),
+    /** The day the first discount was saved. */
+    val discountsSince: LocalDate? = null,
 ) {
-    /** Adds the prices of the offers that are valid [today]. Returns this same object when there is nothing new. */
+    /** Adds the prices and discounts of the offers that are valid [today]. Returns this same object when there is nothing new. */
     fun record(deals: List<Deal>, today: LocalDate): PriceHistory {
         val current = deals.filter { it.priceKey != null && it.isActiveOn(today) }.groupBy { it.priceKey!! }
         val updated = products.toMutableMap()
         for ((key, offers) in current) {
-            val offer = offers.minBy { it.price!! }
+            val best = offers.first().followed.best(offers.map { it.followedValue!! })
+            val offer = offers.first { it.followedValue == best }
             val old = products[key].orEmpty()
-            val new = add(old, offer.price!!, offer.validFrom, offer.validTo, today)
+            val new = add(old, best, offer.validFrom, offer.validTo, today)
             if (new != old) updated[key] = new
         }
         val oldest = today.minusDays(KEEP_DAYS)
@@ -53,63 +73,67 @@ data class PriceHistory(
             val kept = periods.filter { it.to >= oldest }
             if (kept.isEmpty()) updated.remove(key) else updated[key] = kept
         }
-        return if (updated == products) this else PriceHistory(since ?: today, updated)
+        if (updated == products) return this
+        fun started(what: Followed) = today.takeIf { current.values.any { it.first().followed == what } }
+        return PriceHistory(since ?: started(Followed.PRICE), updated, discountsSince ?: started(Followed.DISCOUNT))
     }
 
-    private fun add(old: List<PricePeriod>, price: Double, validFrom: LocalDate?, validTo: LocalDate?, today: LocalDate): List<PricePeriod> {
+    private fun add(old: List<PricePeriod>, value: Double, validFrom: LocalDate?, validTo: LocalDate?, today: LocalDate): List<PricePeriod> {
         var from = (validFrom ?: today).coerceIn(today.minusDays(MAX_OFFER_DAYS), today)
         val to = validTo ?: today
-        val last = old.lastOrNull() ?: return listOf(PricePeriod(from, to, price))
+        val last = old.lastOrNull() ?: return listOf(PricePeriod(from, to, value))
         val before = old.dropLast(1)
-        // MAXIMA does not say when an offer began, so a repeat of the same price within a week counts as one offer.
-        if (last.price == price && from <= last.to.plusDays(SAME_OFFER_GAP)) {
+        // MAXIMA does not say when an offer began, so a repeat of the same value within a week counts as one offer.
+        if (last.value == value && from <= last.to.plusDays(SAME_OFFER_GAP)) {
             return before + last.copy(to = maxOf(last.to, to))
         }
         if (last.to < today) {
             if (from <= last.to) from = last.to.plusDays(1)
-            return old + PricePeriod(from, to, price)
+            return old + PricePeriod(from, to, value)
         }
-        // The price changed during the offer. On the first day that is a correction by the store.
+        // It changed during the offer. On the first day that is a correction by the store.
         if (validFrom == null) from = today
-        return if (from <= last.from) before + PricePeriod(last.from, to, price)
-        else before + last.copy(to = from.minusDays(1)) + PricePeriod(from, to, price)
+        return if (from <= last.from) before + PricePeriod(last.from, to, value)
+        else before + last.copy(to = from.minusDays(1)) + PricePeriod(from, to, value)
     }
 
-    /** Null for a deal whose price is not followed. */
+    /** Null for a deal that is not followed. */
     fun check(deal: Deal, today: LocalDate): PriceCheck? {
-        val price = deal.price ?: return null
+        val value = deal.followedValue ?: return null
+        val start = (if (deal.followed == Followed.PRICE) since else discountsSince) ?: today
         val saved = products[deal.priceKey ?: return null].orEmpty()
         val last = saved.lastOrNull()
-        // Not saved yet, or a second, dearer offer for the same thing: compare the price the card shows.
-        val periods = if (last != null && last.price == price && last.to >= today) saved
-        else saved + PricePeriod(minOf(deal.validFrom ?: today, today), deal.validTo ?: today, price)
-        return PriceCheck(periods, verdict(periods.last(), periods.dropLast(1), today), since ?: today)
+        // Not saved yet, or a second, worse offer for the same thing: compare what the card shows.
+        val periods = if (last != null && last.value == value && last.to >= today) saved
+        else saved + PricePeriod(minOf(deal.validFrom ?: today, today), deal.validTo ?: today, value)
+        return PriceCheck(periods, verdict(deal.followed, periods.last(), periods.dropLast(1), start, today), start, deal.followed)
     }
 
-    private fun verdict(now: PricePeriod, earlier: List<PricePeriod>, today: LocalDate): PriceVerdict {
+    private fun verdict(followed: Followed, now: PricePeriod, earlier: List<PricePeriod>, since: LocalDate, today: LocalDate): PriceVerdict {
         val threeMonths = today.minusMonths(3)
         val year = today.minusYears(1)
         val recent = earlier.filter { it.to >= threeMonths }
         val compared = recent.ifEmpty { earlier.filter { it.to >= year } }
         if (compared.isEmpty()) return PriceVerdict.First
-        val cheapest = compared.minBy { it.price }
-        if (cheapest.price < now.price) return PriceVerdict.CheaperBefore(compared.last { it.price == cheapest.price })
-        if (compared.all { it.price == now.price }) return PriceVerdict.Same
+        val best = followed.best(compared.map { it.value })
+        if (followed.better(best, now.value)) return PriceVerdict.BetterBefore(compared.last { it.value == best })
+        if (compared.all { it.value == now.value }) return PriceVerdict.Same
         val start = if (recent.isEmpty()) year else threeMonths
         val span = when {
-            since == null || since > start -> PriceVerdict.Span.SO_FAR
+            since > start -> PriceVerdict.Span.SO_FAR
             recent.isEmpty() -> PriceVerdict.Span.YEAR
             else -> PriceVerdict.Span.THREE_MONTHS
         }
-        return PriceVerdict.Lowest(span)
+        return PriceVerdict.Best(span)
     }
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("version", 1)
         since?.let { put("since", it.toString()) }
+        discountsSince?.let { put("discountsSince", it.toString()) }
         put("products", JSONObject().apply {
             for ((key, periods) in products) {
-                put(key, JSONArray(periods.map { JSONArray(listOf(it.from.toString(), it.to.toString(), it.price)) }))
+                put(key, JSONArray(periods.map { JSONArray(listOf(it.from.toString(), it.to.toString(), it.value)) }))
             }
         })
     }
@@ -130,7 +154,8 @@ data class PriceHistory(
                     PricePeriod(LocalDate.parse(p.getString(0)), LocalDate.parse(p.getString(1)), p.getDouble(2))
                 }
             }
-            return PriceHistory(o.optString("since").takeIf { it.isNotEmpty() }?.let(LocalDate::parse), products)
+            fun date(name: String) = o.optString(name).takeIf { it.isNotEmpty() }?.let(LocalDate::parse)
+            return PriceHistory(date("since"), products, date("discountsSince"))
         }
     }
 }

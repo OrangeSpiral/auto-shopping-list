@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -49,9 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autoshoplist.R
 import com.autoshoplist.data.Deal
+import com.autoshoplist.data.Followed
 import com.autoshoplist.data.PackSize
 import com.autoshoplist.data.PriceCheck
-import com.autoshoplist.data.PricePeriod
 import com.autoshoplist.data.PriceVerdict
 import com.autoshoplist.data.PriceVerdict.Span
 import com.autoshoplist.ui.theme.Ink
@@ -65,33 +66,45 @@ import com.autoshoplist.ui.theme.Raspberry
 import com.autoshoplist.ui.theme.storeColors
 import java.time.LocalDate
 
-/** The words used for price history on the cards and on a product's price page. */
+/** The words used for price and discount history on the cards and on a product's price page. */
 object PriceTexts {
+    fun pageName(followed: Followed) = if (followed == Followed.PRICE) "Kainos istorija" else "Nuolaidų istorija"
+
+    fun value(followed: Followed, value: Double): String =
+        if (followed == Followed.PRICE) Format.price(value) else "−${Math.round(value)}%"
+
     /** The short line on a card; null when there is nothing worth pointing out. */
-    fun note(verdict: PriceVerdict?): String? = when (verdict) {
-        is PriceVerdict.Lowest -> when (verdict.span) {
-            Span.THREE_MONTHS -> "Mažiausia per 3 mėn."
-            Span.YEAR -> "Mažiausia per metus"
-            Span.SO_FAR -> "Mažiausia iki šiol"
+    fun note(check: PriceCheck): String? {
+        val price = check.followed == Followed.PRICE
+        return when (val verdict = check.verdict) {
+            is PriceVerdict.Best -> (if (price) "Mažiausia " else "Didžiausia ") + when (verdict.span) {
+                Span.THREE_MONTHS -> "per 3 mėn."
+                Span.YEAR -> "per metus"
+                Span.SO_FAR -> "iki šiol"
+            }
+            is PriceVerdict.BetterBefore -> (if (price) "Buvo pigiau: " else "Buvo ") + value(check.followed, verdict.period.value)
+            PriceVerdict.Same, PriceVerdict.First -> null
         }
-        is PriceVerdict.CheaperBefore -> "Buvo pigiau: ${Format.price(verdict.period.price)}"
-        PriceVerdict.Same, PriceVerdict.First, null -> null
     }
 
-    fun full(verdict: PriceVerdict): String = when (verdict) {
-        is PriceVerdict.Lowest -> when (verdict.span) {
-            Span.THREE_MONTHS -> "Mažiausia kaina per 3 mėnesius"
-            Span.YEAR -> "Mažiausia kaina per metus"
-            Span.SO_FAR -> "Mažiausia kaina, kokią matėme"
+    fun full(check: PriceCheck): String {
+        val price = check.followed == Followed.PRICE
+        return when (val verdict = check.verdict) {
+            is PriceVerdict.Best -> (if (price) "Mažiausia kaina" else "Didžiausia nuolaida") + when (verdict.span) {
+                Span.THREE_MONTHS -> " per 3 mėnesius"
+                Span.YEAR -> " per metus"
+                Span.SO_FAR -> ", kokią matėme"
+            }
+            is PriceVerdict.BetterBefore -> (if (price) "Buvo pigiau: " else "Buvo didesnė nuolaida: ") +
+                "${value(check.followed, verdict.period.value)} (${Format.day(verdict.period.from)})"
+            PriceVerdict.Same -> if (price) "Tokia pati kaina kaip anksčiau" else "Tokia pati nuolaida kaip anksčiau"
+            PriceVerdict.First -> "Dar nėra su kuo palyginti"
         }
-        is PriceVerdict.CheaperBefore -> "Buvo pigiau: ${Format.price(verdict.period.price)} (${Format.day(verdict.period.from)})"
-        PriceVerdict.Same -> "Tokia pati kaina kaip anksčiau"
-        PriceVerdict.First -> "Dar nėra su kuo palyginti"
     }
 
-    /** Why a deal has no price history. */
+    /** Why a deal has no history. */
     fun notFollowed(deal: Deal): String = when {
-        deal.price == null -> "Parduotuvė nerodo šios prekės kainos, todėl jos istorijos nėra."
+        deal.price == null -> "Parduotuvė nerodo nei kainos, nei nuolaidos procentų, todėl istorijos nėra."
         deal.packSize == PackSize.Several -> "Ši kaina galioja kelių dydžių pakuotėms, todėl jos nelyginame."
         else -> "Parduotuvė nenurodo, kiek prekės yra pakuotėje, todėl kainos nelyginame."
     }
@@ -135,22 +148,20 @@ fun PriceSheet(deal: Deal, check: PriceCheck?, onClose: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
             Product(deal)
             val accent = storeColors(deal.store)
-            val lowest = check?.verdict is PriceVerdict.Lowest
+            val best = check?.verdict is PriceVerdict.Best
             Row(
                 Modifier
                     .padding(top = 16.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (lowest) accent.light else QuietButton)
+                    .background(if (best) accent.light else QuietButton)
                     .padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val color = if (lowest) accent.dark else OnQuietButton
-                if (lowest) {
-                    Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, tint = color, modifier = Modifier.padding(end = 7.dp).size(16.dp))
-                }
+                val color = if (best) accent.dark else OnQuietButton
+                if (best) BestArrow(check!!.followed, color, Modifier.padding(end = 7.dp).size(16.dp))
                 Text(
-                    check?.let { PriceTexts.full(it.verdict) } ?: PriceTexts.notFollowed(deal),
+                    check?.let { PriceTexts.full(it) } ?: PriceTexts.notFollowed(deal),
                     color = color,
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
@@ -161,6 +172,13 @@ fun PriceSheet(deal: Deal, check: PriceCheck?, onClose: () -> Unit) {
             if (check != null) History(deal, check, accent.dark)
         }
     }
+}
+
+/** Points down for the lowest price and up for the biggest discount. */
+@Composable
+fun BestArrow(followed: Followed, color: Color, modifier: Modifier) {
+    val turn = if (followed == Followed.PRICE) 0f else 180f
+    Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, tint = color, modifier = modifier.rotate(turn))
 }
 
 @Composable
@@ -205,8 +223,9 @@ private fun Product(deal: Deal) {
 @Composable
 private fun History(deal: Deal, check: PriceCheck, color: Color) {
     val first = check.verdict == PriceVerdict.First
+    val price = check.followed == Followed.PRICE
     Text(
-        if (first) "Kainas stebime nuo ${Format.day(check.since)}" else "Nuolaidos, kurias matėme",
+        if (first) "${if (price) "Kainas" else "Nuolaidas"} stebime nuo ${Format.day(check.since)}" else "Nuolaidos, kurias matėme",
         color = Ink,
         fontSize = 14.sp,
         lineHeight = 18.sp,
@@ -214,11 +233,21 @@ private fun History(deal: Deal, check: PriceCheck, color: Color) {
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(top = 16.dp, bottom = 12.dp),
     )
-    PriceChart(check.periods, regular = deal.oldPrice, color)
+    PriceChart(check, regular = deal.oldPrice.takeIf { price }, color)
     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Fact("Mažiausia", Format.price(check.lowest.price))
-        if (check.periods.size > 1) Fact("Vidutinė su nuolaida", Format.price(check.average))
+        Fact(if (price) "Mažiausia" else "Didžiausia", PriceTexts.value(check.followed, check.best))
+        if (check.periods.size > 1) Fact(if (price) "Vidutinė su nuolaida" else "Vidutinė nuolaida", PriceTexts.value(check.followed, check.average))
         Fact("Matyta", Format.plural(check.periods.size, "kartą", "kartus", "kartų"))
+    }
+    if (!price) {
+        Text(
+            "Lyginame tik nuolaidos dydį: šios prekės kainos parduotuvė nerodo.",
+            color = Muted,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            letterSpacing = 0.sp,
+            modifier = Modifier.padding(top = 14.dp),
+        )
     }
 }
 
@@ -232,16 +261,17 @@ private fun Fact(label: String, value: String) {
 
 private const val BARS_VISIBLE = 5
 private val PlotHeight = 120.dp
-/** Room for the price above the tallest bar. */
+/** Room for the number above the tallest bar. */
 private val PlotTop = 22.dp
 
-/** One bar per offer, the lowest one dark, with the price without a discount as a dashed line. */
+/** One bar per offer, the best one dark, with the price without a discount as a dashed line. */
 @Composable
-private fun PriceChart(periods: List<PricePeriod>, regular: Double?, color: Color) {
-    val lowest = periods.minOf { it.price }
-    val top = maxOf(periods.maxOf { it.price }, regular ?: 0.0)
-    fun heightOf(price: Double): Dp = PlotHeight * (price / top).toFloat()
-    val spoken = periods.joinToString(prefix = "Nuolaidų kainos: ") { "${Format.day(it.from)} ${Format.price(it.price)}" }
+private fun PriceChart(check: PriceCheck, regular: Double?, color: Color) {
+    val periods = check.periods
+    val price = check.followed == Followed.PRICE
+    val top = maxOf(periods.maxOf { it.value }, regular ?: 0.0)
+    fun heightOf(value: Double): Dp = PlotHeight * (value / top).toFloat()
+    val spoken = periods.joinToString(prefix = if (price) "Nuolaidų kainos: " else "Nuolaidos: ") { "${Format.day(it.from)} ${PriceTexts.value(check.followed, it.value)}" }
     Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken + (regular?.let { ". Be nuolaidos ${Format.price(it)}" } ?: "") }) {
         if (regular != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -262,20 +292,20 @@ private fun PriceChart(periods: List<PricePeriod>, regular: Double?, color: Colo
                 horizontalArrangement = Arrangement.End,
             ) {
                 for (period in periods) {
-                    val low = period.price == lowest
+                    val best = period.value == check.best
                     Column(Modifier.width(slot), horizontalAlignment = Alignment.CenterHorizontally) {
                         Column(Modifier.height(PlotTop + PlotHeight), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
                             // White behind it, so the dashed line does not run through the number.
-                            ChartText(Format.oldPrice(period.price), low, Modifier.background(Color.White).padding(horizontal = 3.dp), large = true)
+                            ChartText(if (price) Format.oldPrice(period.value) else PriceTexts.value(check.followed, period.value), best, Modifier.background(Color.White).padding(horizontal = 3.dp), large = true)
                             Box(
                                 Modifier
                                     .padding(top = 2.dp)
-                                    .size(30.dp, heightOf(period.price))
+                                    .size(30.dp, heightOf(period.value))
                                     .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                    .background(if (low) color else lerp(color, Color.White, 0.45f)),
+                                    .background(if (best) color else lerp(color, Color.White, 0.45f)),
                             )
                         }
-                        ChartText(Format.shortDay(period.from), low, Modifier.padding(top = 5.dp))
+                        ChartText(Format.shortDay(period.from), best, Modifier.padding(top = 5.dp))
                     }
                 }
             }

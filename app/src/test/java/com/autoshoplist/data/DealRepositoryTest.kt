@@ -80,7 +80,7 @@ class DealRepositoryTest {
         assertEquals(last.prices, saved)
         assertEquals(today, saved.since)
         val big = last.snapshot.forStore(Store.IKI).single()
-        assertEquals(listOf(3.79, 4.29), saved.products.getValue(big.priceKey!!).map { it.price })
+        assertEquals(listOf(3.79, 4.29), saved.products.getValue(big.priceKey!!).map { it.value })
         assertEquals(listOf(today.plusWeeks(2)), saved.products.getValue(big.copy(details = "300 ml").priceKey!!).map { it.to })
     }
 

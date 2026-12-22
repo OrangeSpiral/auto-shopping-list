@@ -137,10 +137,10 @@ fun rememberCardLines(
 
 /**
  * The line about earlier prices. On the shopping list ([always]) a tap on the card ticks it, so there this line is the
- * way to the price page and is shown for every followed price.
+ * way to the price page and is shown for every followed deal.
  */
 fun priceNote(check: PriceCheck?, always: Boolean): String? =
-    PriceTexts.note(check?.verdict) ?: if (always && check != null) "Kainos istorija" else null
+    check?.let { PriceTexts.note(it) ?: if (always) PriceTexts.pageName(it.followed) else null }
 
 @Composable
 fun DealCard(
@@ -176,11 +176,11 @@ fun DealCard(
             Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onSelect() })
         onSelect != null -> Modifier.combinedClickable(
             onClick = onOpen,
-            onClickLabel = "Kainos istorija",
+            onClickLabel = PriceTexts.pageName(deal.followed),
             onLongClick = onSelect,
             onLongClickLabel = "Pažymėti",
         )
-        else -> Modifier.clickable(onClickLabel = "Kainos istorija", onClick = onOpen)
+        else -> Modifier.clickable(onClickLabel = PriceTexts.pageName(deal.followed), onClick = onOpen)
     }
     Column(
         modifier
@@ -270,14 +270,14 @@ private fun PriceNote(check: PriceCheck?, colors: StoreColors, onOpen: (() -> Un
         Spacer(height)
         return
     }
-    val lowest = check?.verdict is PriceVerdict.Lowest
-    val color = if (lowest) colors.dark else OnQuietButton
+    val best = check?.verdict is PriceVerdict.Best
+    val color = if (best) colors.dark else OnQuietButton
     Row(
         if (onOpen == null) height
-        else height.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "Kainos istorija", onClick = onOpen),
+        else height.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = text, onClick = onOpen),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (lowest) Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, tint = color, modifier = Modifier.padding(end = 3.dp).size(12.dp))
+        if (best) BestArrow(check!!.followed, color, Modifier.padding(end = 3.dp).size(12.dp))
         Text(
             text,
             color = color,

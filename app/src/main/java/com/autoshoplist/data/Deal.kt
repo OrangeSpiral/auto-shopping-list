@@ -111,7 +111,12 @@ data class Deal(
 
     val packSize: PackSize by lazy { PackSize.of(this) }
 
-    /** Like [productKey], but every size apart; see [priceKeyOf]. */
+    val followed: Followed get() = if (price != null) Followed.PRICE else Followed.DISCOUNT
+
+    /** The number whose history is kept: the price or, without one, the percentage off. */
+    val followedValue: Double? get() = price ?: discountPercent?.takeIf { it > 0 }?.toDouble()
+
+    /** Like [productKey], but every size apart; the key for [PriceHistory]. See [priceKeyOf]. */
     val priceKey: String? by lazy { priceKeyOf(this) }
 
     fun isActiveOn(day: LocalDate): Boolean =
