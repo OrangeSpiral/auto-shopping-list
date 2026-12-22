@@ -111,7 +111,7 @@ fun SettingsScreen(state: UiState, viewModel: MainViewModel, onBack: () -> Unit)
 
             Body(
                 "Akcijos skaitomos iš viešų iki.lt ir maxima.lt puslapių. Viskas, ką pasirenki, lieka tik šiame telefone. " +
-                    "AutoShopList nesusijusi su IKI ir MAXIMA.",
+                    "„Krepšelis“ nesusijęs su IKI ir MAXIMA.",
                 Modifier.padding(top = 8.dp, bottom = 12.dp),
             )
         }

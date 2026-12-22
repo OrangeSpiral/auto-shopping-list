@@ -1,4 +1,4 @@
-# AutoShopList — automated shopping list
+# Krepšelis — automated shopping list
 
 An Android app that collects this week's **IKI** and **MAXIMA** deals (Lithuania) and shows only the ones that matter to you. It learns what you like from 👍 and 👎, so you no longer have to scroll through two store apps every week.
 
@@ -63,7 +63,7 @@ The release build is signed with the local debug key so it can be installed dire
 
 ## Notes
 
-- AutoShopList is not affiliated with IKI or MAXIMA. It only reads their public offer pages, and only when the app is opened.
+- Krepšelis is not affiliated with IKI or MAXIMA. It only reads their public offer pages, and only when the app is opened.
 - If a store changes its website, the parser for that store has to be updated. The live test shows when that happens.
 
 ## License

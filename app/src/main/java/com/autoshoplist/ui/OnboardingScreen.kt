@@ -23,7 +23,7 @@ import com.autoshoplist.ui.theme.Muted
 @Composable
 fun OnboardingScreen(state: UiState, viewModel: MainViewModel, onDone: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color.White).navigationBarsPadding().imePadding()) {
-        AppHeader(title = "Sveiki!", subtitle = "Čia AutoShopList, tavo akcijų sąrašas")
+        AppHeader(title = "Sveiki!", subtitle = "Čia Krepšelis, tavo akcijų sąrašas")
         Column(
             Modifier
                 .weight(1f)
