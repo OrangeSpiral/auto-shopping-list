@@ -28,6 +28,7 @@ data class RefreshResult(
     /** Stores whose offers changed to a new set (a new week's deals arrived). */
     val storesWithNewDeals: Set<Store>,
     val errors: Map<Store, String>,
+    val prices: PriceHistory = PriceHistory(),
 )
 
 /** Downloads deals from both stores and keeps the latest copy in a file on the phone. */
@@ -37,6 +38,7 @@ class DealRepository(
     private val fetchMaxima: () -> String = { Http.get(MaximaParser.PAGE_URL, "text/html") },
     private val clock: () -> Long = System::currentTimeMillis,
     private val today: () -> LocalDate = LocalDate::now,
+    private val prices: PriceHistoryStore = PriceHistoryStore(File(file.parentFile, "prices.json")),
 ) {
     constructor(context: Context) : this(File(context.filesDir, "deals.json"))
 
@@ -55,6 +57,8 @@ class DealRepository(
             )
         }.getOrDefault(DealSnapshot())
     }
+
+    fun loadPrices(): PriceHistory = prices.load()
 
     suspend fun refresh(): RefreshResult = mutex.withLock {
         withContext(Dispatchers.IO) {
@@ -84,7 +88,12 @@ class DealRepository(
 
             val snapshot = DealSnapshot(deals, updatedAt)
             save(snapshot)
-            RefreshResult(snapshot, newDeals, errors)
+            // Only what was really downloaded just now; older copies were saved when they were new.
+            val before = prices.load()
+            val history = before.record(deals.filter { it.store !in errors }, day)
+            // The deals themselves matter more than their history, e.g. when the phone's storage is full.
+            if (history != before) runCatching { prices.save(history) }
+            RefreshResult(snapshot, newDeals, errors, history)
         }
     }
 

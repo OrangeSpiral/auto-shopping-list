@@ -109,6 +109,11 @@ data class Deal(
         if (name.isEmpty()) id else "${store.name}:$name"
     }
 
+    val packSize: PackSize by lazy { PackSize.of(this) }
+
+    /** Like [productKey], but every size apart; see [priceKeyOf]. */
+    val priceKey: String? by lazy { priceKeyOf(this) }
+
     fun isActiveOn(day: LocalDate): Boolean =
         (validTo == null || !day.isAfter(validTo)) && (validFrom == null || !day.isBefore(validFrom))
 }

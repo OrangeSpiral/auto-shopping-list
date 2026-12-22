@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -54,6 +56,8 @@ import coil3.request.ImageRequest
 import coil3.request.transformations
 import com.autoshoplist.R
 import com.autoshoplist.data.Deal
+import com.autoshoplist.data.PriceCheck
+import com.autoshoplist.data.PriceVerdict
 import com.autoshoplist.prefs.Reason
 import com.autoshoplist.prefs.ScoredDeal
 import com.autoshoplist.ui.theme.Ink
@@ -104,7 +108,7 @@ private fun reasonText(reason: Reason?): String? = when (reason) {
 }
 
 /** How many text lines a card reserves, so that the two cards next to each other are equally tall. */
-data class CardLines(val title: Int, val details: Int, val price: Boolean, val footer: Int)
+data class CardLines(val title: Int, val details: Int, val price: Boolean, val footer: Int, val priceNote: Boolean)
 
 @Composable
 fun rememberCardLines(
@@ -113,9 +117,11 @@ fun rememberCardLines(
     textWidthPx: Int,
     showReason: Boolean,
     withStore: Boolean,
+    /** Whether one of the two cards has a [priceNote]. */
+    priceNote: Boolean,
 ): CardLines {
     val styles = cardStyles()
-    return remember(pair, measurer, textWidthPx, showReason, withStore, styles) {
+    return remember(pair, measurer, textWidthPx, showReason, withStore, priceNote, styles) {
         fun lines(text: String, style: TextStyle, max: Int): Int =
             if (text.isEmpty()) 0
             else measurer.measure(text, style, maxLines = max, constraints = Constraints(maxWidth = textWidthPx)).lineCount
@@ -124,9 +130,17 @@ fun rememberCardLines(
             details = pair.maxOf { lines(detailsText(it.deal, withStore), styles.details, MAX_DETAIL_LINES) },
             price = pair.any { it.deal.price != null || it.deal.oldPrice != null },
             footer = pair.maxOf { footerLines(it, showReason).size },
+            priceNote = priceNote,
         )
     }
 }
+
+/**
+ * The line about earlier prices. On the shopping list ([always]) a tap on the card ticks it, so there this line is the
+ * way to the price page and is shown for every followed price.
+ */
+fun priceNote(check: PriceCheck?, always: Boolean): String? =
+    PriceTexts.note(check?.verdict) ?: if (always && check != null) "Kainos istorija" else null
 
 @Composable
 fun DealCard(
@@ -148,6 +162,9 @@ fun DealCard(
     highlighted: Boolean = false,
     /** Long press (or a tap while selecting) adds or removes the card from the selection. */
     onSelect: (() -> Unit)? = null,
+    priceCheck: PriceCheck? = null,
+    /** Opens the page about the product's price. */
+    onOpen: () -> Unit = {},
 ) {
     val deal = scored.deal
     val colors = storeColors(deal.store)
@@ -158,11 +175,12 @@ fun DealCard(
         onSelect != null && selected != null ->
             Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onSelect() })
         onSelect != null -> Modifier.combinedClickable(
-            onClick = {},
+            onClick = onOpen,
+            onClickLabel = "Kainos istorija",
             onLongClick = onSelect,
             onLongClickLabel = "Pažymėti",
         )
-        else -> Modifier
+        else -> Modifier.clickable(onClickLabel = "Kainos istorija", onClick = onOpen)
     }
     Column(
         modifier
@@ -204,6 +222,7 @@ fun DealCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (lines.priceNote) PriceNote(priceCheck, colors, onOpen = onOpen.takeIf { checked != null })
         }
         if (selected == null) {
             Row(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -237,6 +256,40 @@ fun DealCard(
                 }
             }
         }
+    }
+}
+
+/** [onOpen] is null where a tap anywhere on the card opens the price page. */
+@Composable
+private fun PriceNote(check: PriceCheck?, colors: StoreColors, onOpen: (() -> Unit)?) {
+    val text = priceNote(check, always = onOpen != null)
+    // As tall with a text as without one, so the two cards next to each other stay equal.
+    val line = with(LocalDensity.current) { 18.sp.toDp() }
+    val height = Modifier.fillMaxWidth().height(if (onOpen != null) maxOf(line, 36.dp) else line)
+    if (text == null) {
+        Spacer(height)
+        return
+    }
+    val lowest = check?.verdict is PriceVerdict.Lowest
+    val color = if (lowest) colors.dark else OnQuietButton
+    Row(
+        if (onOpen == null) height
+        else height.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "Kainos istorija", onClick = onOpen),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (lowest) Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, tint = color, modifier = Modifier.padding(end = 3.dp).size(12.dp))
+        Text(
+            text,
+            color = color,
+            // Shrinks a little rather than being cut off in the narrow card.
+            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp, stepSize = 0.5.sp),
+            lineHeight = 16.sp,
+            letterSpacing = 0.sp,
+            fontWeight = FontWeight.Bold,
+            textDecoration = if (onOpen != null) TextDecoration.Underline else null,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

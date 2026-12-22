@@ -7,6 +7,8 @@ import com.autoshoplist.AutoShopListApp
 import com.autoshoplist.data.Category
 import com.autoshoplist.data.Deal
 import com.autoshoplist.data.DealSnapshot
+import com.autoshoplist.data.PriceCheck
+import com.autoshoplist.data.PriceHistory
 import com.autoshoplist.data.Store
 import com.autoshoplist.prefs.CategoryChoice
 import com.autoshoplist.prefs.OwnItem
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 data class Lists(
@@ -47,6 +50,8 @@ data class UiState(
     val query: String = "",
     val lists: Lists = Lists(),
     val errors: Map<Store, String> = emptyMap(),
+    /** By deal id; deals whose price is not followed are not in it. */
+    val priceChecks: Map<String, PriceCheck> = emptyMap(),
 )
 
 data class UserMessage(val text: String, val undo: (() -> Unit)? = null)
@@ -63,7 +68,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val query = MutableStateFlow("")
     private val status = MutableStateFlow(Status())
 
-    private data class Status(val loaded: Boolean = false, val refreshing: Boolean = false, val errors: Map<Store, String> = emptyMap())
+    private data class Status(
+        val loaded: Boolean = false,
+        val refreshing: Boolean = false,
+        val errors: Map<Store, String> = emptyMap(),
+        val priceChecks: Map<String, PriceCheck> = emptyMap(),
+    )
 
     private val _messages = MutableSharedFlow<UserMessage>(extraBufferCapacity = 4)
     val messages: SharedFlow<UserMessage> = _messages
@@ -78,6 +88,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             query = q,
             lists = buildLists(snap, p, store, q),
             errors = st.errors,
+            priceChecks = st.priceChecks,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
 
@@ -90,7 +101,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val converted = saved.ratingsByProduct(snap.deals)
             if (converted != saved) prefsStore.save(converted)
             prefs.value = converted
-            status.value = status.value.copy(loaded = true)
+            status.value = status.value.copy(loaded = true, priceChecks = priceChecks(snap.deals, repository.loadPrices()))
             refreshOnOpen()
         }
     }
@@ -114,7 +125,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         status.value = status.value.copy(refreshing = true)
         viewModelScope.launch {
             val result = repository.refresh()
+            val checks = withContext(Dispatchers.Default) { priceChecks(result.snapshot.deals, result.prices) }
             snapshot.value = result.snapshot
+            status.value = status.value.copy(priceChecks = checks)
             val currentIds = result.snapshot.deals.mapTo(HashSet()) { it.id }
             updatePrefs {
                 val converted = it.ratingsByProduct(result.snapshot.deals)
@@ -244,6 +257,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         /** Coming back within this time (e.g. after switching apps) does not download again. */
         private const val RECHECK_AFTER_MS = 10 * 60 * 1000L
+
+        private fun priceChecks(deals: List<Deal>, history: PriceHistory): Map<String, PriceCheck> {
+            val today = LocalDate.now()
+            return deals.mapNotNull { deal -> history.check(deal, today)?.let { deal.id to it } }.toMap()
+        }
 
         fun buildLists(snapshot: DealSnapshot, prefs: Preferences, store: Store?, query: String): Lists {
             val today = LocalDate.now()

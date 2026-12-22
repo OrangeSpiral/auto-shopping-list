@@ -61,6 +61,30 @@ class DealRepositoryTest {
     }
 
     @Test
+    fun pricesAreSavedWithEveryDownload() = runBlocking {
+        fun feed(price: String, details: String) = JSONObject().put(
+            "weekly",
+            org.json.JSONArray(listOf(JSONObject().put("promo_id", 1).put("title", "Majonezas").put("description", details).put("meta_price", price))),
+        ).toString()
+        val file = File(tmp.root, "deals.json")
+        suspend fun refresh(day: LocalDate, iki: () -> String) =
+            DealRepository(file, iki, { maximaPage("a") }, { 1000L }, { day }).refresh()
+
+        refresh(today) { feed("3.79", "855 ml") }
+        refresh(today.plusWeeks(2)) { feed("1.99", "300 ml") }
+        // Without a connection the old copy of the deals is not counted as a new sighting.
+        refresh(today.plusWeeks(3)) { throw IOException("offline") }
+        val last = refresh(today.plusWeeks(4)) { feed("4.29", "855 ml") }
+
+        val saved = DealRepository(file).loadPrices()
+        assertEquals(last.prices, saved)
+        assertEquals(today, saved.since)
+        val big = last.snapshot.forStore(Store.IKI).single()
+        assertEquals(listOf(3.79, 4.29), saved.products.getValue(big.priceKey!!).map { it.price })
+        assertEquals(listOf(today.plusWeeks(2)), saved.products.getValue(big.copy(details = "300 ml").priceKey!!).map { it.to })
+    }
+
+    @Test
     fun newWeekIsDetected() {
         val old = (1..10).map { Deal("iki-$it", Store.IKI, "x") }
         val sameWeekPlusWeekend = old + (11..13).map { Deal("iki-$it", Store.IKI, "x") }

@@ -89,6 +89,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autoshoplist.R
 import com.autoshoplist.data.Category
+import com.autoshoplist.data.Deal
+import com.autoshoplist.data.PriceCheck
 import com.autoshoplist.data.Store
 import com.autoshoplist.prefs.CategoryChoice
 import com.autoshoplist.prefs.Preferences
@@ -145,6 +147,10 @@ fun MainScreen(state: UiState, viewModel: MainViewModel, onOpenSettings: () -> U
     val toggleSelected: (String) -> Unit = { id -> selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id }
     BackHandler(enabled = selecting) { selectedIds = emptySet() }
 
+    // The product whose price page is open.
+    var openDealId by rememberSaveable { mutableStateOf<String?>(null) }
+    val openPrices: (Deal) -> Unit = { openDealId = it.id }
+
     val openTab: (DealTab) -> Unit = {
         tabIndex = it.ordinal
         selectedIds = emptySet()
@@ -193,7 +199,7 @@ fun MainScreen(state: UiState, viewModel: MainViewModel, onOpenSettings: () -> U
                 ) {
                     when {
                         // The user's own items are there even without any deals.
-                        state.loaded && tab == DealTab.MY_LIST -> MyListPage(state, viewModel, gridStates[tabIndex])
+                        state.loaded && tab == DealTab.MY_LIST -> MyListPage(state, viewModel, gridStates[tabIndex], openPrices)
                         !state.loaded || (state.snapshot.deals.isEmpty() && state.refreshing) -> CheckingPage()
                         state.snapshot.deals.isEmpty() -> EmptyState(
                             R.drawable.ic_refresh,
@@ -202,7 +208,7 @@ fun MainScreen(state: UiState, viewModel: MainViewModel, onOpenSettings: () -> U
                             action = "Bandyti dar kartą" to { viewModel.refresh() },
                         )
                         else -> DealGrid(
-                            tab, state, viewModel, onOpenSettings, gridStates[tabIndex],
+                            tab, state, viewModel, onOpenSettings, gridStates[tabIndex], openPrices,
                             selection = Selection(
                                 active = selecting,
                                 ids = selectedIds,
@@ -241,6 +247,9 @@ fun MainScreen(state: UiState, viewModel: MainViewModel, onOpenSettings: () -> U
                 },
             )
         }
+    }
+    state.snapshot.deals.find { it.id == openDealId }?.let { deal ->
+        PriceSheet(deal, state.priceChecks[deal.id], onClose = { openDealId = null })
     }
 }
 
@@ -387,6 +396,7 @@ private fun DealGrid(
     viewModel: MainViewModel,
     onOpenSettings: () -> Unit,
     gridState: LazyGridState,
+    openPrices: (Deal) -> Unit,
     selection: Selection,
 ) {
     val prefs = state.prefs
@@ -414,7 +424,7 @@ private fun DealGrid(
         }
         return
     }
-    CardGrid(state, viewModel, gridState, bottomSpace = if (selection.active) SelectionBarSpace else 20.dp) { cards ->
+    CardGrid(state, viewModel, gridState, openPrices, bottomSpace = if (selection.active) SelectionBarSpace else 20.dp) { cards ->
         val groups = items.groupBy { it.deal.category }
         val order = groups.keys.sortedWith(
             compareBy<Category> { prefs.choiceFor(it) != CategoryChoice.LIKE }
@@ -448,6 +458,7 @@ private fun CardGrid(
     state: UiState,
     viewModel: MainViewModel,
     gridState: LazyGridState,
+    openPrices: (Deal) -> Unit,
     bottomSpace: Dp,
     content: LazyGridScope.(CardContext) -> Unit,
 ) {
@@ -458,7 +469,7 @@ private fun CardGrid(
         val textWidth = with(LocalDensity.current) {
             ((maxWidth - PagePadding * 2 - CardGap) / 2 - CardTextPadding * 2).roundToPx().coerceAtLeast(1)
         }
-        val cards = CardContext(state.prefs, viewModel, measurer, textWidth)
+        val cards = CardContext(state.prefs, viewModel, measurer, textWidth, state.priceChecks, openPrices)
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             state = gridState,
@@ -472,7 +483,7 @@ private fun CardGrid(
 
 /** "Sąrašas": the user's own items, then the liked deals of each store. */
 @Composable
-private fun MyListPage(state: UiState, viewModel: MainViewModel, gridState: LazyGridState) {
+private fun MyListPage(state: UiState, viewModel: MainViewModel, gridState: LazyGridState, openPrices: (Deal) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     val suggestions by produceState(emptyList<ScoredDeal>(), text, state.snapshot, state.prefs, state.storeFilter) {
         value = withContext(Dispatchers.Default) {
@@ -515,7 +526,7 @@ private fun MyListPage(state: UiState, viewModel: MainViewModel, gridState: Lazy
             )
             return@Column
         }
-        CardGrid(state, viewModel, gridState, bottomSpace = 20.dp) { cards ->
+        CardGrid(state, viewModel, gridState, openPrices, bottomSpace = 20.dp) { cards ->
             // How many grid items come before the stores' deals.
             var before = 0
             if (typing) {
@@ -600,7 +611,11 @@ private class CardContext(
     val viewModel: MainViewModel,
     val measurer: TextMeasurer,
     val textWidthPx: Int,
-)
+    val priceChecks: Map<String, PriceCheck>,
+    val openPrices: (Deal) -> Unit,
+) {
+    fun hasPriceNote(row: List<ScoredDeal>, always: Boolean) = row.any { priceNote(priceChecks[it.deal.id], always) != null }
+}
 
 /** Multi-select state of the "Įvertinti" tab. */
 private class Selection(
@@ -622,15 +637,18 @@ private fun rowOf(group: List<ScoredDeal>, index: Int): List<ScoredDeal> {
 
 private fun LazyGridScope.dealCards(group: List<ScoredDeal>, cards: CardContext, selection: Selection?) {
     itemsIndexed(group, key = { _, it -> it.deal.id }, contentType = { _, _ -> "card" }) { index, scored ->
+        val row = rowOf(group, index)
         DealCard(
             scored = scored,
-            lines = rememberCardLines(rowOf(group, index), cards.measurer, cards.textWidthPx, showReason = true, withStore = true),
+            lines = rememberCardLines(row, cards.measurer, cards.textWidthPx, showReason = true, withStore = true, priceNote = cards.hasPriceNote(row, always = false)),
             liked = cards.prefs.isLiked(scored.deal),
             disliked = cards.prefs.isDisliked(scored.deal),
             onLike = { cards.viewModel.toggleLike(scored.deal) },
             onDislike = { cards.viewModel.toggleDislike(scored.deal) },
             selected = if (selection?.active == true) scored.deal.id in selection.ids else null,
             onSelect = selection?.let { s -> { s.toggle(scored.deal.id) } },
+            priceCheck = cards.priceChecks[scored.deal.id],
+            onOpen = { cards.openPrices(scored.deal) },
             modifier = Modifier.animateItem(),
         )
     }
@@ -641,9 +659,10 @@ private fun LazyGridScope.storeDeals(stores: Map<Store, List<ScoredDeal>>, cards
     for ((store, group) in stores) {
         fullWidth("header-$store") { SectionHeader(store.label, group.size, color = storeColors(store).dark) }
         itemsIndexed(group, key = { _, it -> it.deal.id }, contentType = { _, _ -> "card" }) { index, scored ->
+            val row = rowOf(group, index)
             DealCard(
                 scored = scored,
-                lines = rememberCardLines(rowOf(group, index), cards.measurer, cards.textWidthPx, showReason = false, withStore = false),
+                lines = rememberCardLines(row, cards.measurer, cards.textWidthPx, showReason = false, withStore = false, priceNote = cards.hasPriceNote(row, always = true)),
                 liked = true,
                 disliked = false,
                 onLike = { cards.viewModel.toggleLike(scored.deal) },
@@ -653,6 +672,8 @@ private fun LazyGridScope.storeDeals(stores: Map<Store, List<ScoredDeal>>, cards
                 checked = scored.deal.id in checkedIds,
                 onCheck = { cards.viewModel.toggleChecked(scored.deal) },
                 highlighted = scored.deal.id in highlighted,
+                priceCheck = cards.priceChecks[scored.deal.id],
+                onOpen = { cards.openPrices(scored.deal) },
                 modifier = Modifier.animateItem(),
             )
         }

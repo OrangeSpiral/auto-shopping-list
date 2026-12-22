@@ -36,4 +36,16 @@ class LiveSourcesTest {
         assertTrue(deals.count { it.imageUrl != null } > deals.size * 0.9)
         assertTrue(deals.all { it.validTo != null })
     }
+
+    @Test
+    fun mostPricesCanBeFollowed() {
+        live()
+        val deals = IkiParser.parse(Http.get(IkiParser.FEED_URL, "application/json")) +
+            MaximaParser.parse(Http.get(MaximaParser.PAGE_URL, "text/html"), LocalDate.now())
+        val priced = deals.filter { it.price != null }
+        val followed = priced.filter { it.priceKey != null }
+        println("PRICES: ${deals.size} deals, ${priced.size} with a price, ${followed.size} followed")
+        priced.forEach { println("SIZE ${it.priceKey ?: it.packSize} << ${it.title} | ${it.details} | ${it.price} ${it.offerLabel} ${it.unitPrice}") }
+        assertTrue("only ${followed.size} of ${priced.size}", followed.size > priced.size * 0.7)
+    }
 }

@@ -23,6 +23,12 @@ object Format {
 
     fun day(date: LocalDate): String = "${months[date.monthValue - 1]} ${date.dayOfMonth}\u00A0d."
 
+    private val shortMonths = listOf("sau", "vas", "kov", "bal", "geg", "bir", "lie", "rgp", "rgs", "spa", "lap", "gru")
+
+    /** For the price chart: "gru. 21", with the year below it when that is long ago. */
+    fun shortDay(date: LocalDate, today: LocalDate = LocalDate.now()): String =
+        "${shortMonths[date.monthValue - 1]}.\u00A0${date.dayOfMonth}" + if (date < today.minusMonths(10)) "\n${date.year}" else ""
+
     fun validUntil(date: LocalDate?, today: LocalDate = LocalDate.now()): String? = when {
         date == null -> null
         date == today -> "Baigiasi šiandien"
