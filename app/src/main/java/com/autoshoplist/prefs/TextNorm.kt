@@ -46,12 +46,21 @@ object TextNorm {
             .toSet()
 
     /**
-     * Search: true when every word of [query] is in [text] exactly as typed, so "pienas" finds "Pienas DVARO"
-     * but not "pieniškos bandelės". Only capitals and Lithuanian accents are ignored.
+     * Search: every word of [query] has to begin a word of the product exactly as typed, so "pri" finds "Prieskoniai"
+     * but not "Sprite", and "pienas" does not find "pieniškos bandelės". Only capitals and Lithuanian accents are
+     * ignored. Null when the product does not match; otherwise lower is better: 0 when its name begins with what was
+     * typed, 1 when later words of the name do, 2 when the details are needed.
      */
-    fun containsWording(text: String, query: String): Boolean {
-        val normalized = normalize(text)
-        return normalize(query).split(' ').all { it in normalized }
+    fun searchRank(title: String, details: String, query: String): Int? {
+        val typed = normalize(query)
+        val name = " " + normalize(title)
+        fun String.hasAll() = typed.split(' ').all { " $it" in this }
+        return when {
+            name.startsWith(" $typed") -> 0
+            name.hasAll() -> 1
+            "$name ${normalize(details)}".hasAll() -> 2
+            else -> null
+        }
     }
 
     /** True when [keyword] (a word or short phrase the user typed) matches the text's stems. */

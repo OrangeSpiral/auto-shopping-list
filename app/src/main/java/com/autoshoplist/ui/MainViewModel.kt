@@ -269,9 +269,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val ranked = Ranker.rankAll(active, prefs)
             val forYou = ranked.filter { it.score >= Ranker.FOR_YOU_THRESHOLD }
             val everything = Ranker.everything(active, prefs)
-            val all = if (query.isBlank()) everything else everything.filter {
-                TextNorm.containsWording("${it.deal.title} ${it.deal.details}", query)
-            }
+            val all = if (query.isBlank()) everything else search(everything, query)
             // Disliked deals and hidden categories are already left out of `ranked`.
             val toRate = ranked.filterNot { prefs.isRated(it.deal) }
             val myList = ranked.filter { prefs.isLiked(it.deal) }
@@ -280,7 +278,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return Lists(forYou = forYou, all = all, toRate = toRate, myList = myList, ownItemDeals = ownItemDeals)
         }
 
-        /** Current deals that match what is being typed as a new item, liked or not, best first. */
+        /** Current deals that match what is being typed as a new item, liked or not, names that begin with it first. */
         fun suggestions(snapshot: DealSnapshot, prefs: Preferences, store: Store?, text: String): List<ScoredDeal> {
             if (OwnItems.searchWords(text) == null) return emptyList()
             val today = LocalDate.now()
@@ -292,7 +290,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         private fun matching(deals: List<ScoredDeal>, itemName: String): List<ScoredDeal> {
             val words = OwnItems.searchWords(itemName) ?: return emptyList()
-            return deals.filter { TextNorm.containsWording("${it.deal.title} ${it.deal.details}", words) }
+            return search(deals, words)
         }
+
+        /** The deals that match [query], those whose name begins with it first and otherwise in the same order. */
+        private fun search(deals: List<ScoredDeal>, query: String): List<ScoredDeal> =
+            deals.mapNotNull { scored -> TextNorm.searchRank(scored.deal.title, scored.deal.details, query)?.let { it to scored } }
+                .sortedBy { it.first }
+                .map { it.second }
     }
 }

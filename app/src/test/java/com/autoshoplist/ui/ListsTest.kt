@@ -74,6 +74,29 @@ class ListsTest {
         assertEquals(setOf("goat"), search("suris"))
         assertEquals(setOf("buns"), search("pieniškos"))
         assertEquals(4, search("  ").size)
+        assertEquals(emptySet<String>(), search("ienas"))
+    }
+
+    @Test
+    fun typingFindsOnlyWordsThatBeginWithIt() {
+        val deals = DealSnapshot(
+            deals = listOf(
+                deal("cola", "Gazuotas gėrimas COCA-COLA, FANTA, SPRITE", Category.DRINKS),
+                deal("details", "Rinkinys SANTA MARIA", Category.PANTRY).copy(details = "Prieskoniai, 3 rūšių"),
+                deal("later", "Malti prieskoniai", Category.PANTRY),
+                deal("first", "Prieskoniams SANTA MARIA", Category.PANTRY),
+            ),
+        )
+        // Even a liked product comes after those whose name begins with the typed text.
+        val prefs = Preferences(likedProducts = setOf(deals.deals[2].productKey), ownItems = listOf(OwnItem("Pri"), OwnItem("Prieskoniai")))
+        fun suggested(text: String) = MainViewModel.suggestions(deals, prefs, store = null, text = text).map { it.deal.id }
+        assertEquals(listOf("first", "later", "details"), suggested("pri"))
+        assertEquals(listOf("cola"), suggested("SPRI"))
+        assertEquals(listOf("cola"), suggested("fan spri"))
+        assertEquals(listOf("first", "details"), suggested("santa pri"))
+        val lists = MainViewModel.buildLists(deals, prefs, store = null, query = "pri")
+        assertEquals(listOf("first", "later", "details"), lists.all.map { it.deal.id })
+        assertEquals(setOf("later"), lists.ownItemDeals.getValue("Pri"))
     }
 
     @Test
