@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -86,7 +87,7 @@ private fun cardStyles(): CardStyles {
 private const val MAX_TITLE_LINES = 3
 private const val MAX_DETAIL_LINES = 2
 
-private fun detailsText(deal: Deal, withStore: Boolean): String =
+fun detailsText(deal: Deal, withStore: Boolean): String =
     listOfNotNull(deal.store.label.takeIf { withStore }, deal.details.trim().takeIf { it.isNotEmpty() }).joinToString(", ")
 
 private fun footerLines(scored: ScoredDeal, showReason: Boolean): List<String> = listOfNotNull(
@@ -143,6 +144,8 @@ fun DealCard(
     onCheck: () -> Unit = {},
     /** Multi-select: null when not selecting, otherwise whether this card is selected. */
     selected: Boolean? = null,
+    /** Drawn with a dark frame, to point the user to it. */
+    highlighted: Boolean = false,
     /** Long press (or a tap while selecting) adds or removes the card from the selection. */
     onSelect: (() -> Unit)? = null,
 ) {
@@ -168,7 +171,7 @@ fun DealCard(
             .shadow(if (selected == true || checked == true) 0.dp else 3.dp, CardShape, ambientColor = Ink.copy(alpha = 0.3f), spotColor = Ink.copy(alpha = 0.3f))
             .clip(CardShape)
             .background(if (selected == true) colors.light else Color.White)
-            .border(if (selected == true) 3.dp else 1.dp, if (selected == true) Ink else Line, CardShape)
+            .border(if (selected == true || highlighted) 3.dp else 1.dp, if (selected == true || highlighted) Ink else Line, CardShape)
             .then(press),
     ) {
         Picture(deal, colors, tick)
@@ -241,20 +244,7 @@ fun DealCard(
 @Composable
 private fun Picture(deal: Deal, colors: StoreColors, tick: Boolean?) {
     Box(Modifier.fillMaxWidth().height(104.dp).background(colors.light)) {
-        if (deal.imageUrl != null) {
-            val context = LocalContext.current
-            val photo = remember(context, deal.imageUrl) {
-                ImageRequest.Builder(context).data(deal.imageUrl).transformations(WhiteBackgroundRemover).build()
-            }
-            AsyncImage(
-                model = photo,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(6.dp),
-            )
-        } else {
-            Text(deal.category.emoji, fontSize = 44.sp, lineHeight = 52.sp, modifier = Modifier.align(Alignment.Center))
-        }
+        DealPhoto(deal, emojiSize = 44)
         val discount = deal.effectiveDiscount?.let { "−$it%" }
         val topBadge = discount ?: deal.offerLabel
         if (topBadge != null) {
@@ -264,6 +254,25 @@ private fun Picture(deal: Deal, colors: StoreColors, tick: Boolean?) {
             Badge(deal.offerLabel, Ink, Modifier.align(Alignment.BottomStart).padding(8.dp), fontSize = 12)
         }
         if (tick != null) Tick(tick, Modifier.align(Alignment.TopEnd).padding(8.dp))
+    }
+}
+
+/** The photo without its white background, or the category's emoji; fills the box it is in. */
+@Composable
+fun BoxScope.DealPhoto(deal: Deal, emojiSize: Int) {
+    if (deal.imageUrl != null) {
+        val context = LocalContext.current
+        val photo = remember(context, deal.imageUrl) {
+            ImageRequest.Builder(context).data(deal.imageUrl).transformations(WhiteBackgroundRemover).build()
+        }
+        AsyncImage(
+            model = photo,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().padding(6.dp),
+        )
+    } else {
+        Text(deal.category.emoji, fontSize = emojiSize.sp, lineHeight = (emojiSize + 8).sp, modifier = Modifier.align(Alignment.Center))
     }
 }
 
@@ -318,7 +327,7 @@ private fun CardButton(
 }
 
 @Composable
-private fun Badge(text: String, background: Color, modifier: Modifier = Modifier, fontSize: Int = 14) {
+fun Badge(text: String, background: Color, modifier: Modifier = Modifier, fontSize: Int = 14) {
     Text(
         text,
         color = Color.White,
@@ -334,7 +343,7 @@ private fun Badge(text: String, background: Color, modifier: Modifier = Modifier
 
 /** Shows whether the card is ticked; the card itself takes the tap. */
 @Composable
-private fun Tick(on: Boolean, modifier: Modifier = Modifier) {
+fun Tick(on: Boolean, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(28.dp)

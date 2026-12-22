@@ -5,6 +5,7 @@ import com.autoshoplist.data.Deal
 import com.autoshoplist.data.DealSnapshot
 import com.autoshoplist.data.Store
 import com.autoshoplist.prefs.CategoryChoice
+import com.autoshoplist.prefs.OwnItem
 import com.autoshoplist.prefs.Preferences
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -73,6 +74,31 @@ class ListsTest {
         assertEquals(setOf("goat"), search("suris"))
         assertEquals(setOf("buns"), search("pieniškos"))
         assertEquals(4, search("  ").size)
+    }
+
+    @Test
+    fun ownItemsCountOnlyLikedDealsButSuggestionsShowAll() {
+        val deals = DealSnapshot(
+            deals = listOf(
+                deal("rye", "Ruginė duona", Category.BAKERY),
+                deal("white", "Balta duona", Category.BAKERY),
+                deal("toast", "Skrudinta duona", Category.BAKERY),
+                deal("milk", "Pienas DVARO", Category.DAIRY_EGGS),
+            ),
+        )
+        val prefs = Preferences(
+            likedProducts = setOf(deals.deals[0].productKey),
+            dislikedProducts = setOf(deals.deals[1].productKey),
+            ownItems = listOf(OwnItem("Duona, 2 vnt."), OwnItem("Pienas"), OwnItem("🍞")),
+        )
+        val lists = MainViewModel.buildLists(deals, prefs, store = null, query = "")
+        assertEquals(mapOf("Duona, 2 vnt." to setOf("rye"), "Pienas" to emptySet(), "🍞" to emptySet()), lists.ownItemDeals)
+        assertEquals(emptySet<String>(), MainViewModel.buildLists(deals, prefs, Store.MAXIMA, "").ownItemDeals.getValue("Duona, 2 vnt."))
+
+        fun suggested(text: String) = MainViewModel.suggestions(deals, prefs, store = null, text = text).map { it.deal.id }.toSet()
+        assertEquals(setOf("rye", "white", "toast"), suggested("duona"))
+        assertEquals(emptySet<String>(), suggested("du"))
+        assertEquals(emptySet<String>(), suggested("bananai"))
     }
 
     @Test

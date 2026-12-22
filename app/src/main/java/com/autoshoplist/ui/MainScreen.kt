@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
@@ -57,7 +58,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autoshoplist.R
@@ -100,6 +104,10 @@ import com.autoshoplist.ui.theme.MutedNav
 import com.autoshoplist.ui.theme.OnInkMuted
 import com.autoshoplist.ui.theme.OnInkSoft
 import com.autoshoplist.ui.theme.storeColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class DealTab(val title: String, @param:DrawableRes val icon: Int) {
     FOR_YOU("Tau", R.drawable.ic_star),
@@ -184,6 +192,8 @@ fun MainScreen(state: UiState, viewModel: MainViewModel, onOpenSettings: () -> U
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     when {
+                        // The user's own items are there even without any deals.
+                        state.loaded && tab == DealTab.MY_LIST -> MyListPage(state, viewModel, gridStates[tabIndex])
                         !state.loaded || (state.snapshot.deals.isEmpty() && state.refreshing) -> CheckingPage()
                         state.snapshot.deals.isEmpty() -> EmptyState(
                             R.drawable.ic_refresh,
@@ -235,15 +245,16 @@ fun MainScreen(state: UiState, viewModel: MainViewModel, onOpenSettings: () -> U
 }
 
 private fun subtitle(tab: DealTab, state: UiState): String {
-    if (state.snapshot.deals.isEmpty()) return if (state.refreshing || !state.loaded) "Ieškome naujų akcijų…" else "Dar neatnaujinta"
+    if (state.snapshot.deals.isEmpty() && (tab != DealTab.MY_LIST || state.prefs.ownItems.isEmpty())) return if (state.refreshing || !state.loaded) "Ieškome naujų akcijų…" else "Dar neatnaujinta"
     val lists = state.lists
     return when (tab) {
         DealTab.FOR_YOU -> Format.plural(lists.forYou.size, "šios savaitės akcija", "šios savaitės akcijos", "šios savaitės akcijų")
         DealTab.ALL -> "${Format.deals(lists.all.size)}, ${Format.updated(state.snapshot.updatedAt.values.maxOrNull())}"
         DealTab.TO_RATE -> if (lists.toRate.isEmpty()) "Nieko neliko" else "Liko ${lists.toRate.size}. Palaikyk ir žymėk kelias"
         DealTab.MY_LIST -> {
-            val ticked = lists.myList.count { it.deal.id in state.prefs.checkedIds }
-            Format.plural(lists.myList.size, "prekė", "prekės", "prekių") + if (ticked > 0) ", pažymėta $ticked" else ""
+            val own = state.prefs.ownItems
+            val ticked = lists.myList.count { it.deal.id in state.prefs.checkedIds } + own.count { it.checked }
+            Format.plural(lists.myList.size + own.size, "prekė", "prekės", "prekių") + if (ticked > 0) ", pažymėta $ticked" else ""
         }
     }
 }
@@ -383,7 +394,7 @@ private fun DealGrid(
         DealTab.FOR_YOU -> state.lists.forYou
         DealTab.ALL -> state.lists.all
         DealTab.TO_RATE -> state.lists.toRate
-        DealTab.MY_LIST -> state.lists.myList
+        DealTab.MY_LIST -> return // has its own page
     }
     if (items.isEmpty()) {
         when (tab) {
@@ -399,14 +410,47 @@ private fun DealGrid(
                 "Viskas įvertinta",
                 "Naujos prekės čia atsiras, kai parduotuvės paskelbs naujas akcijas.",
             )
-            DealTab.MY_LIST -> EmptyState(
-                R.drawable.ic_list,
-                "Sąrašas tuščias",
-                "Paspausk nykštį aukštyn prie prekės ir ji atsiras čia. Parduotuvėje galėsi pažymėti, ką jau turi.",
-            )
+            DealTab.MY_LIST -> Unit
         }
         return
     }
+    CardGrid(state, viewModel, gridState, bottomSpace = if (selection.active) SelectionBarSpace else 20.dp) { cards ->
+        val groups = items.groupBy { it.deal.category }
+        val order = groups.keys.sortedWith(
+            compareBy<Category> { prefs.choiceFor(it) != CategoryChoice.LIKE }
+                .thenByDescending { c -> groups.getValue(c).maxOf { it.score } },
+        )
+        val rateTab = tab == DealTab.TO_RATE
+        for (category in order) {
+            val group = groups.getValue(category)
+            fullWidth("header-$category") {
+                val ids = group.map { it.deal.id }
+                val allSelected = ids.all { it in selection.ids }
+                SectionHeader(
+                    category.label,
+                    group.size,
+                    color = BlueDark,
+                    action = if (rateTab && selection.active) {
+                        (if (allSelected) "Atžymėti visus" else "Žymėti visus") to { selection.setGroup(ids, !allSelected) }
+                    } else {
+                        null
+                    },
+                )
+            }
+            dealCards(group, cards, selection.takeIf { rateTab })
+        }
+    }
+}
+
+/** The two-column grid all tabs share. */
+@Composable
+private fun CardGrid(
+    state: UiState,
+    viewModel: MainViewModel,
+    gridState: LazyGridState,
+    bottomSpace: Dp,
+    content: LazyGridScope.(CardContext) -> Unit,
+) {
     val measurer = rememberTextMeasurer(cacheSize = 64)
     // The keyboard covers the bottom of the page; this lets the last products scroll above it.
     val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
@@ -414,49 +458,139 @@ private fun DealGrid(
         val textWidth = with(LocalDensity.current) {
             ((maxWidth - PagePadding * 2 - CardGap) / 2 - CardTextPadding * 2).roundToPx().coerceAtLeast(1)
         }
-        val cards = CardContext(prefs, viewModel, measurer, textWidth)
+        val cards = CardContext(state.prefs, viewModel, measurer, textWidth)
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             state = gridState,
-            contentPadding = PaddingValues(
-                start = PagePadding,
-                end = PagePadding,
-                top = 6.dp,
-                bottom = maxOf(keyboard, if (selection.active) SelectionBarSpace else 20.dp),
-            ),
+            contentPadding = PaddingValues(start = PagePadding, end = PagePadding, top = 6.dp, bottom = maxOf(keyboard, bottomSpace)),
             horizontalArrangement = Arrangement.spacedBy(CardGap),
             verticalArrangement = Arrangement.spacedBy(CardGap),
             modifier = Modifier.fillMaxSize(),
-        ) {
-            if (tab == DealTab.MY_LIST) {
-                shoppingList(items, cards)
-            } else {
-                val groups = items.groupBy { it.deal.category }
-                val order = groups.keys.sortedWith(
-                    compareBy<Category> { prefs.choiceFor(it) != CategoryChoice.LIKE }
-                        .thenByDescending { c -> groups.getValue(c).maxOf { it.score } },
-                )
-                val rateTab = tab == DealTab.TO_RATE
-                for (category in order) {
-                    val group = groups.getValue(category)
-                    fullWidth("header-$category") {
-                        val ids = group.map { it.deal.id }
-                        val allSelected = ids.all { it in selection.ids }
-                        SectionHeader(
-                            category.label,
-                            group.size,
-                            color = BlueDark,
-                            action = if (rateTab && selection.active) {
-                                (if (allSelected) "Atžymėti visus" else "Žymėti visus") to { selection.setGroup(ids, !allSelected) }
-                            } else {
-                                null
-                            },
-                        )
+        ) { content(cards) }
+    }
+}
+
+/** "Sąrašas": the user's own items, then the liked deals of each store. */
+@Composable
+private fun MyListPage(state: UiState, viewModel: MainViewModel, gridState: LazyGridState) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val suggestions by produceState(emptyList<ScoredDeal>(), text, state.snapshot, state.prefs, state.storeFilter) {
+        value = withContext(Dispatchers.Default) {
+            MainViewModel.suggestions(state.snapshot, state.prefs, state.storeFilter, text)
+        }
+    }
+    // Deals the user was just taken to from one of their own items.
+    var highlighted by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(highlighted) {
+        if (highlighted.isNotEmpty()) {
+            delay(HIGHLIGHT_MS)
+            highlighted = emptySet()
+        }
+    }
+    val scope = rememberCoroutineScope()
+    val ownItems = state.prefs.ownItems
+    val stores = state.lists.myList.groupBy { it.deal.store }
+    val typing = text.isNotBlank()
+    // Suggestions come in above the list; without this the grid would stay at the row it was showing before.
+    LaunchedEffect(typing, suggestions) {
+        if (typing) gridState.requestScrollToItem(0)
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        AddItemField(
+            text,
+            onText = { text = it },
+            onAdd = {
+                viewModel.addOwnItem(text)
+                text = ""
+                gridState.requestScrollToItem(0)
+            },
+            modifier = Modifier.padding(start = PagePadding, end = PagePadding, top = 10.dp, bottom = 2.dp),
+        )
+        if (!typing && ownItems.isEmpty() && stores.isEmpty()) {
+            EmptyState(
+                R.drawable.ic_list,
+                "Sąrašas tuščias",
+                "Įrašyk prekę viršuje arba paspausk nykštį aukštyn prie akcijos. Parduotuvėje galėsi pažymėti, ką jau turi.",
+            )
+            return@Column
+        }
+        CardGrid(state, viewModel, gridState, bottomSpace = 20.dp) { cards ->
+            // How many grid items come before the stores' deals.
+            var before = 0
+            if (typing) {
+                fullWidth("suggestions") {
+                    ListHint(if (suggestions.isEmpty()) "Paspausk +, kad įdėtum į sąrašą" else "Šią savaitę su nuolaida", minHeight = 20.dp)
+                }
+                items(suggestions, key = { "suggestion-${it.deal.id}" }, span = { GridItemSpan(maxLineSpan) }, contentType = { "suggestion" }) {
+                    SuggestionRow(it.deal, onList = state.prefs.isLiked(it.deal), onAdd = {
+                        viewModel.toggleLike(it.deal)
+                        text = ""
+                    })
+                }
+                before += 1 + suggestions.size
+            }
+            if (ownItems.isNotEmpty() || stores.isNotEmpty()) {
+                // Always there, so the button shows up in place instead of above the visible part of the list.
+                fullWidth("clear") {
+                    val tickedDeals = state.lists.myList.count { it.deal.id in state.prefs.checkedIds }
+                    val ticked = tickedDeals + ownItems.count { it.checked }
+                    ListHint("Paliesk prekę, kai ją turi") {
+                        if (tickedDeals > 0) HeaderAction("Atžymėti visus ($ticked)", viewModel::clearChecked)
                     }
-                    dealCards(group, cards, selection.takeIf { rateTab })
+                }
+                before += 1
+            }
+            if (ownItems.isNotEmpty()) {
+                fullWidth("own-header") {
+                    val ticked = ownItems.count { it.checked }
+                    SectionHeader(
+                        "Mano prekės",
+                        ownItems.size,
+                        color = Ink,
+                        action = if (ticked > 0) "Išimti pažymėtas ($ticked)" to viewModel::removeCheckedOwnItems else null,
+                        countWithAction = true,
+                    )
+                }
+                before += 2
+                val storesStart = before
+                fullWidth("own") {
+                    OwnItemRows(
+                        ownItems,
+                        dealCount = { state.lists.ownItemDeals[it]?.size ?: 0 },
+                        onToggle = viewModel::toggleOwnItem,
+                        onShowDeals = { name ->
+                            val ids = state.lists.ownItemDeals[name].orEmpty()
+                            highlighted = ids
+                            scope.launch { gridState.animateScrollToItem(storesStart + positionOfFirst(ids, stores)) }
+                        },
+                        onRemove = viewModel::removeOwnItem,
+                    )
                 }
             }
+            storeDeals(stores, cards, highlighted)
         }
+    }
+}
+
+private const val HIGHLIGHT_MS = 2500L
+
+/** Place of the first of [ids] among the stores' headers and cards, as laid out by [storeDeals]. */
+private fun positionOfFirst(ids: Set<String>, stores: Map<Store, List<ScoredDeal>>): Int {
+    var position = 0
+    for (group in stores.values) {
+        val index = group.indexOfFirst { it.deal.id in ids }
+        if (index >= 0) return position + 1 + index
+        position += 1 + group.size
+    }
+    return 0
+}
+
+@Composable
+private fun ListHint(text: String, minHeight: Dp = 36.dp, action: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().heightIn(min = minHeight), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = Muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        action()
     }
 }
 
@@ -502,17 +636,9 @@ private fun LazyGridScope.dealCards(group: List<ScoredDeal>, cards: CardContext,
     }
 }
 
-private fun LazyGridScope.shoppingList(items: List<ScoredDeal>, cards: CardContext) {
+private fun LazyGridScope.storeDeals(stores: Map<Store, List<ScoredDeal>>, cards: CardContext, highlighted: Set<String>) {
     val checkedIds = cards.prefs.checkedIds
-    val ticked = items.count { it.deal.id in checkedIds }
-    // Always there, so the button shows up in place instead of above the visible part of the list.
-    fullWidth("clear") {
-        Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Paliesk prekę, kai ją turi", color = Muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            if (ticked > 0) HeaderAction("Atžymėti visus ($ticked)", cards.viewModel::clearChecked)
-        }
-    }
-    for ((store, group) in items.groupBy { it.deal.store }) {
+    for ((store, group) in stores) {
         fullWidth("header-$store") { SectionHeader(store.label, group.size, color = storeColors(store).dark) }
         itemsIndexed(group, key = { _, it -> it.deal.id }, contentType = { _, _ -> "card" }) { index, scored ->
             DealCard(
@@ -526,6 +652,7 @@ private fun LazyGridScope.shoppingList(items: List<ScoredDeal>, cards: CardConte
                 withStore = false,
                 checked = scored.deal.id in checkedIds,
                 onCheck = { cards.viewModel.toggleChecked(scored.deal) },
+                highlighted = scored.deal.id in highlighted,
                 modifier = Modifier.animateItem(),
             )
         }
@@ -585,7 +712,14 @@ private fun SelectionBar(count: Int, onCancel: () -> Unit, onLike: () -> Unit, o
 }
 
 @Composable
-private fun SectionHeader(title: String, count: Int, color: Color, action: Pair<String, () -> Unit>? = null) {
+private fun SectionHeader(
+    title: String,
+    count: Int,
+    color: Color,
+    action: Pair<String, () -> Unit>? = null,
+    /** Off where a long title needs the space next to the action. */
+    countWithAction: Boolean = false,
+) {
     Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             title,
@@ -594,12 +728,14 @@ private fun SectionHeader(title: String, count: Int, color: Color, action: Pair<
             lineHeight = 22.sp,
             letterSpacing = 0.sp,
             fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.weight(1f, fill = action != null).semantics { heading() },
+            modifier = (if (countWithAction) Modifier else Modifier.weight(1f, fill = action != null)).semantics { heading() },
         )
-        if (action != null) {
-            HeaderAction(action.first, action.second)
-        } else {
+        if (action == null || countWithAction) {
             Text("$count", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+        }
+        if (action != null) {
+            if (countWithAction) Spacer(Modifier.weight(1f))
+            HeaderAction(action.first, action.second)
         }
     }
 }

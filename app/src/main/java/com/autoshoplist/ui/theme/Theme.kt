@@ -26,6 +26,7 @@ val OnInkSoft = Color(0xFFDFE4F5)
 
 /** Discount badges and "dislike". */
 val Raspberry = Color(0xFFB5174B)
+val RaspberryLight = Color(0xFFFBE9EF)
 
 val Muted = Color(0xFF515877)
 val MutedNav = Color(0xFF5B6280)

@@ -9,6 +9,8 @@ import com.autoshoplist.data.Deal
 import com.autoshoplist.data.DealSnapshot
 import com.autoshoplist.data.Store
 import com.autoshoplist.prefs.CategoryChoice
+import com.autoshoplist.prefs.OwnItem
+import com.autoshoplist.prefs.OwnItems
 import com.autoshoplist.prefs.Preferences
 import com.autoshoplist.prefs.Ranker
 import com.autoshoplist.prefs.ScoredDeal
@@ -32,6 +34,8 @@ data class Lists(
     /** Deals not yet given 👍 or 👎, most relevant first. */
     val toRate: List<ScoredDeal> = emptyList(),
     val myList: List<ScoredDeal> = emptyList(),
+    /** For each of the user's own items (by name) the ids of the liked deals that match it. */
+    val ownItemDeals: Map<String, Set<String>> = emptyMap(),
 )
 
 data class UiState(
@@ -173,7 +177,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         it.copy(checkedIds = if (deal.id in it.checkedIds) it.checkedIds - deal.id else it.checkedIds + deal.id)
     }
 
-    fun clearChecked() = updatePrefs { it.copy(checkedIds = emptySet()) }
+    /** Unticks everything on the shopping list. */
+    fun clearChecked() = updatePrefs { p ->
+        p.copy(checkedIds = emptySet(), ownItems = p.ownItems.map { it.copy(checked = false) })
+    }
+
+    fun addOwnItem(text: String) = updatePrefs { it.copy(ownItems = OwnItems.add(it.ownItems, text)) }
+
+    fun toggleOwnItem(name: String) = updatePrefs { it.copy(ownItems = OwnItems.toggle(it.ownItems, name)) }
+
+    fun removeOwnItem(name: String) = removeOwnItems("Išimta: $name.") { it.name == name }
+
+    fun removeCheckedOwnItems() {
+        val count = prefs.value.ownItems.count { it.checked }
+        removeOwnItems("Išimta: ${Format.plural(count, "prekė", "prekės", "prekių")}.") { it.checked }
+    }
+
+    private fun removeOwnItems(message: String, which: (OwnItem) -> Boolean) {
+        val before = prefs.value.ownItems
+        val removed = before.filter(which).mapTo(HashSet()) { it.name }
+        if (removed.isEmpty()) return
+        updatePrefs { p -> p.copy(ownItems = p.ownItems.filterNot { it.name in removed }) }
+        _messages.tryEmit(
+            UserMessage(message, undo = { updatePrefs { it.copy(ownItems = OwnItems.putBack(it.ownItems, before, removed)) } }),
+        )
+    }
 
     fun setCategoryChoice(category: Category, choice: CategoryChoice) = updatePrefs {
         it.copy(categoryChoices = it.categoryChoices + (category to choice))
@@ -204,7 +232,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _messages.tryEmit(UserMessage("Išmokti dalykai ištrinti. Kategorijos ir žodžiai liko."))
     }
 
-    private fun restore(previous: Preferences) = updatePrefs { previous }
+    /** Undoes a rating. The user's own items stay as they are now. */
+    private fun restore(previous: Preferences) = updatePrefs { previous.copy(ownItems = it.ownItems) }
 
     private fun updatePrefs(transform: (Preferences) -> Preferences) {
         val next = transform(prefs.value)
@@ -229,7 +258,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val toRate = ranked.filterNot { prefs.isRated(it.deal) }
             val myList = ranked.filter { prefs.isLiked(it.deal) }
                 .sortedWith(compareBy<ScoredDeal> { it.deal.store }.thenBy { it.deal.category }.thenBy { it.deal.title })
-            return Lists(forYou = forYou, all = all, toRate = toRate, myList = myList)
+            val ownItemDeals = prefs.ownItems.associate { item -> item.name to matching(myList, item.name).mapTo(LinkedHashSet()) { it.deal.id } }
+            return Lists(forYou = forYou, all = all, toRate = toRate, myList = myList, ownItemDeals = ownItemDeals)
+        }
+
+        /** Current deals that match what is being typed as a new item, liked or not, best first. */
+        fun suggestions(snapshot: DealSnapshot, prefs: Preferences, store: Store?, text: String): List<ScoredDeal> {
+            if (OwnItems.searchWords(text) == null) return emptyList()
+            val today = LocalDate.now()
+            val active = snapshot.deals.filter { it.isActiveOn(today) && (store == null || it.store == store) }
+            return matching(Ranker.everything(active, prefs), text).take(MAX_SUGGESTIONS)
+        }
+
+        private const val MAX_SUGGESTIONS = 20
+
+        private fun matching(deals: List<ScoredDeal>, itemName: String): List<ScoredDeal> {
+            val words = OwnItems.searchWords(itemName) ?: return emptyList()
+            return deals.filter { TextNorm.containsWording("${it.deal.title} ${it.deal.details}", words) }
         }
     }
 }

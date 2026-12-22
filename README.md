@@ -10,7 +10,7 @@ The app itself is in Lithuanian; the tab names are given below in brackets.
 - **Learns from you**: 👍 a deal and similar products (same words, brand, category) move up; 👎 stops suggesting it and lowers similar ones. Ratings belong to the product, so they still count when it returns with a different discount.
 - **All deals** (Visos): every current deal, also the ones you disliked or hid, with your rating on each. Handy for things you buy once a year. Grouped by category, with search for the exact wording (`pienas` finds "Pienas", not "pieniškos bandelės") and a store filter.
 - **To rate** (Įvertinti): deals you have not given 👍 or 👎 yet, so you can go through new ones quickly. A rated deal leaves the list. Hold a deal to select several (or a whole category) and dislike or like them in one go, with undo.
-- **My list** (Sąrašas): deals you liked, grouped by store, with tick boxes for use in the shop.
+- **My list** (Sąrašas): deals you liked, grouped by store, with tick boxes for use in the shop. You can also type in your own items (bread, eggs…); while typing you see matching deals of this week. A red label on an item shows how many deals you liked match it, and a tap takes you to them.
 - **Updates when you open it**: IKI publishes new deals on Mondays and MAXIMA on Tuesdays. Each time you open the app it shows for a moment that it is checking for new deals and downloads the latest offers. Nothing runs in the background and there are no notifications.
 - **Private**: no account or server. Your choices are stored only on the phone.
 

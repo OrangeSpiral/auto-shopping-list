@@ -27,6 +27,8 @@ data class Preferences(
     val oldDislikedIds: Set<String> = emptySet(),
     /** Deal ids (this week's offers only) ticked off in "My list" while shopping. */
     val checkedIds: Set<String> = emptySet(),
+    /** What the user typed onto "My list". */
+    val ownItems: List<OwnItem> = emptyList(),
 ) {
     fun choiceFor(category: Category): CategoryChoice = categoryChoices[category] ?: CategoryChoice.NEUTRAL
 
@@ -65,6 +67,7 @@ data class Preferences(
         put("likedIds", JSONArray(oldLikedIds.toList()))
         put("dislikedIds", JSONArray(oldDislikedIds.toList()))
         put("checkedIds", JSONArray(checkedIds.toList()))
+        put("ownItems", JSONArray(ownItems.map { JSONObject().put("name", it.name).put("checked", it.checked) }))
     }
 
     companion object {
@@ -91,10 +94,16 @@ data class Preferences(
             oldLikedIds = o.optJSONArray("likedIds").strings().toSet(),
             oldDislikedIds = o.optJSONArray("dislikedIds").strings().toSet(),
             checkedIds = o.optJSONArray("checkedIds").strings().toSet(),
+            ownItems = o.optJSONArray("ownItems").objects().mapNotNull { item ->
+                item.optString("name").takeIf(String::isNotBlank)?.let { OwnItem(it, item.optBoolean("checked")) }
+            }.distinctBy { it.name },
         )
 
         private fun JSONArray?.strings(): List<String> =
             if (this == null) emptyList() else (0 until length()).mapNotNull { optString(it).takeIf(String::isNotBlank) }
+
+        private fun JSONArray?.objects(): List<JSONObject> =
+            if (this == null) emptyList() else (0 until length()).mapNotNull(::optJSONObject)
 
         private fun <K, V> JSONObject?.entries(map: (String, Any) -> Pair<K, V>?): Map<K, V> {
             if (this == null) return emptyMap()
