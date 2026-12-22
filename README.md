@@ -7,8 +7,8 @@ The app itself is in Lithuanian; the tab names are given below in brackets.
 ## Features
 
 - **For you** (Tau): deals from both stores ranked for you, grouped by category. Liked categories and keywords always show up; everything else has to earn its place.
-- **Learns from you**: 👍 a deal and similar products (same words, brand, category) move up; 👎 hides it and lowers similar ones. Ratings belong to the product, so they still count when it returns with a different discount.
-- **All deals** (Visos): every current deal, grouped by category, with search for the exact wording (`pienas` finds "Pienas", not "pieniškos bandelės") and a store filter.
+- **Learns from you**: 👍 a deal and similar products (same words, brand, category) move up; 👎 stops suggesting it and lowers similar ones. Ratings belong to the product, so they still count when it returns with a different discount.
+- **All deals** (Visos): every current deal, also the ones you disliked or hid, with your rating on each. Handy for things you buy once a year. Grouped by category, with search for the exact wording (`pienas` finds "Pienas", not "pieniškos bandelės") and a store filter.
 - **To rate** (Įvertinti): deals you have not given 👍 or 👎 yet, so you can go through new ones quickly. A rated deal leaves the list. Hold a deal to select several (or a whole category) and dislike or like them in one go, with undo.
 - **My list** (Sąrašas): deals you liked, grouped by store, with tick boxes for use in the shop.
 - **Updates when you open it**: IKI publishes new deals on Mondays and MAXIMA on Tuesdays. Each time you open the app it shows for a moment that it is checking for new deals and downloads the latest offers. Nothing runs in the background and there are no notifications.
@@ -25,8 +25,8 @@ Both stores' categories are mapped onto one shared list (dairy & eggs, cosmetics
 
 Ranking (`prefs/Ranker.kt`) adds up:
 
-- +3 for a category you marked **Like** (categories marked **Hide** are removed)
-- +5 when an "always show" keyword matches (a "never show" keyword removes the deal)
+- +3 for a category you marked **Like** (categories marked **Hide** are only in "All deals")
+- +5 when an "always show" keyword matches (a "never show" keyword keeps the deal out of suggestions)
 - learned category weight (−3…+3) and learned word weights (−6…+6), updated by 👍/👎
 - up to +2.5 for the size of the discount
 

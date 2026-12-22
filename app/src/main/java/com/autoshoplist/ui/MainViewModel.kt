@@ -27,6 +27,7 @@ import java.time.LocalDate
 
 data class Lists(
     val forYou: List<ScoredDeal> = emptyList(),
+    /** Every current deal, also disliked and hidden ones; the search narrows this list. */
     val all: List<ScoredDeal> = emptyList(),
     /** Deals not yet given 👍 or 👎, most relevant first. */
     val toRate: List<ScoredDeal> = emptyList(),
@@ -144,7 +145,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val before = prefs.value
         updatePrefs { Ranker.toggleDislike(it, deal) }
         if (!before.isDisliked(deal)) {
-            _messages.tryEmit(UserMessage("Paslėpta ir kitoms savaitėms. Panašių prekių matysi mažiau.", undo = { restore(before) }))
+            _messages.tryEmit(UserMessage("Nebesiūlysime, bet prekę visada rasi skiltyje „Visos“.", undo = { restore(before) }))
+        } else {
+            _messages.tryEmit(UserMessage("Prekę vėl siūlysime.", undo = { restore(before) }))
         }
     }
 
@@ -154,7 +157,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (count == 0) return
         updatePrefs { Ranker.dislikeAll(it, deals) }
         val products = Format.plural(count, "prekė", "prekės", "prekių")
-        _messages.tryEmit(UserMessage("Paslėpta: $products. Panašių matysi mažiau.", undo = { restore(before) }))
+        _messages.tryEmit(UserMessage("Nebesiūlysime: $products. Rasi skiltyje „Visos“.", undo = { restore(before) }))
     }
 
     fun likeAll(deals: List<Deal>) {
@@ -218,7 +221,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val active = snapshot.deals.filter { it.isActiveOn(today) && (store == null || it.store == store) }
             val ranked = Ranker.rankAll(active, prefs)
             val forYou = ranked.filter { it.score >= Ranker.FOR_YOU_THRESHOLD }
-            val all = if (query.isBlank()) ranked else ranked.filter {
+            val everything = Ranker.everything(active, prefs)
+            val all = if (query.isBlank()) everything else everything.filter {
                 TextNorm.containsWording("${it.deal.title} ${it.deal.details}", query)
             }
             // Disliked deals and hidden categories are already left out of `ranked`.

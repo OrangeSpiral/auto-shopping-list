@@ -132,6 +132,7 @@ fun DealCard(
     scored: ScoredDeal,
     lines: CardLines,
     liked: Boolean,
+    disliked: Boolean,
     onLike: () -> Unit,
     onDislike: () -> Unit,
     modifier: Modifier = Modifier,
@@ -214,9 +215,9 @@ fun DealCard(
                     )
                     CardButton(
                         R.drawable.ic_thumb_down,
-                        label = "Nepatinka",
-                        background = colors.light,
-                        foreground = colors.dark,
+                        label = if (disliked) "Vėl siūlyti" else "Nepatinka",
+                        background = if (disliked) colors.dark else colors.light,
+                        foreground = if (disliked) Color.White else colors.dark,
                         onClick = onDislike,
                         modifier = Modifier.weight(1f),
                     )

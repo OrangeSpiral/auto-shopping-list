@@ -37,6 +37,26 @@ class ListsTest {
     }
 
     @Test
+    fun allShowsEveryDealWithDislikedOnesLast() {
+        val prefs = Preferences(
+            likedProducts = setOf(snapshot.deals[0].productKey),
+            dislikedProducts = setOf(snapshot.deals[1].productKey),
+            categoryChoices = mapOf(Category.PLANTS to CategoryChoice.HIDE),
+            hideKeywords = listOf("šampūnas"),
+        )
+        val lists = MainViewModel.buildLists(snapshot, prefs, store = null, query = "")
+        val all = lists.all.map { it.deal.id }
+        assertEquals(snapshot.deals.map { it.id }.toSet(), all.toSet())
+        assertEquals("liked", all.first())
+        assertEquals("disliked", all.last())
+        assertEquals(listOf("open1"), lists.toRate.map { it.deal.id })
+        assertEquals(emptySet<String>(), lists.forYou.map { it.deal.id }.toSet() intersect setOf("disliked", "hidden", "open2"))
+
+        val search = MainViewModel.buildLists(snapshot, prefs, store = null, query = "alus")
+        assertEquals(listOf("disliked"), search.all.map { it.deal.id })
+    }
+
+    @Test
     fun searchFindsOnlyTheTypedWording() {
         val deals = DealSnapshot(
             deals = listOf(

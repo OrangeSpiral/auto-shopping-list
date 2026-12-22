@@ -20,7 +20,7 @@ data class Preferences(
     val learnedStems: Map<String, Double> = emptyMap(),
     /** Products ([Deal.productKey]) given a thumbs up; whichever are on offer make up "My list". */
     val likedProducts: Set<String> = emptySet(),
-    /** Products given a thumbs down (hidden everywhere, also in later weeks). */
+    /** Products given a thumbs down (never suggested, also in later weeks; still among all deals). */
     val dislikedProducts: Set<String> = emptySet(),
     /** Ratings from versions before 1.5.0, saved per deal id. [ratingsByProduct] turns them into products. */
     val oldLikedIds: Set<String> = emptySet(),

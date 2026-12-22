@@ -123,7 +123,7 @@ fun SettingsScreen(state: UiState, viewModel: MainViewModel, onBack: () -> Unit)
             title = { Text("Ištrinti, ko programėlė išmoko?", fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold) },
             text = {
                 Text(
-                    "Programėlė pamirš, ko išmoko iš tavo nykščių, ir vėl rodys paslėptas prekes. " +
+                    "Programėlė pamirš, ko išmoko iš tavo nykščių, ir vėl siūlys prekes, kurios tau nepatiko. " +
                         "Kategorijos, žodžiai ir sąrašas liks.",
                     fontSize = 15.sp,
                     lineHeight = 22.sp,

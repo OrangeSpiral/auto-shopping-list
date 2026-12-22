@@ -17,14 +17,15 @@ data class ScoredDeal(val deal: Deal, val score: Double, val reason: Reason?)
  * Decides how interesting each deal is for the user and learns from thumbs up / thumbs down.
  *
  * Score parts:
- *  - category the user likes: +3 (hidden categories are removed entirely)
- *  - a "always show" keyword matches: +5 (a "never show" keyword removes the deal)
+ *  - category the user likes: +3 (hidden categories are left out)
+ *  - a "always show" keyword matches: +5 (a "never show" keyword leaves the deal out)
  *  - learned category weight: −3…+3
  *  - learned word weights (brands, product names): −6…+6 in total
  *  - discount size: up to +2.5
  * Deals scoring at least [FOR_YOU_THRESHOLD] appear in "For you". Deals in a liked category or
  * matching a keyword always do, unless the user gave that product a thumbs down.
  * Thumbs belong to the product, so they still count when it returns with another discount.
+ * Deals that are left out are never suggested, but [everything] still has them.
  */
 object Ranker {
 
@@ -32,6 +33,8 @@ object Ranker {
     const val CATEGORY_LIKE_BONUS = 3.0
     const val KEYWORD_BONUS = 5.0
     const val LIKED_BONUS = 100.0
+    private const val HIDDEN_PENALTY = 50.0
+    private const val DISLIKED_PENALTY = 100.0
 
     private const val CATEGORY_STEP = 0.6
     private const val STEM_STEP = 2.0
@@ -47,14 +50,22 @@ object Ranker {
         return stemCache.getOrPut(text) { TextNorm.stems(text) }
     }
 
-    /** Null means the deal must be hidden. */
-    fun score(deal: Deal, prefs: Preferences): ScoredDeal? {
-        if (prefs.isDisliked(deal)) return null
+    /** Null means the deal must not be suggested. */
+    fun score(deal: Deal, prefs: Preferences): ScoredDeal? =
+        if (prefs.isDisliked(deal) || isHidden(deal, prefs)) null else rate(deal, prefs)
+
+    /** In a hidden category or matching a "never show" keyword; a thumbs up is stronger than both. */
+    private fun isHidden(deal: Deal, prefs: Preferences): Boolean {
+        if (prefs.isLiked(deal)) return false
+        if (prefs.choiceFor(deal.category) == CategoryChoice.HIDE) return true
+        val stems = stemsOf(deal)
+        return prefs.hideKeywords.any { TextNorm.matches(it, stems) }
+    }
+
+    private fun rate(deal: Deal, prefs: Preferences): ScoredDeal {
         val choice = prefs.choiceFor(deal.category)
         val stems = stemsOf(deal)
         val liked = prefs.isLiked(deal)
-        if (!liked && prefs.hideKeywords.any { TextNorm.matches(it, stems) }) return null
-        if (!liked && choice == CategoryChoice.HIDE) return null
 
         var score = 0.0
         var reason: Reason? = null
@@ -100,11 +111,23 @@ object Ranker {
         return (pct / 20.0).coerceIn(0.0, 2.5)
     }
 
-    /** All visible deals, best first. */
+    private val bestFirst = compareByDescending<ScoredDeal> { it.score }.thenBy { it.deal.title }
+
+    /** All deals that may be suggested, best first. */
     fun rankAll(deals: List<Deal>, prefs: Preferences): List<ScoredDeal> =
-        deals.mapNotNull { score(it, prefs) }.sortedWith(
-            compareByDescending<ScoredDeal> { it.score }.thenBy { it.deal.title },
-        )
+        deals.mapNotNull { score(it, prefs) }.sortedWith(bestFirst)
+
+    /** Every deal, best first; hidden ones come after the rest and disliked ones last. */
+    fun everything(deals: List<Deal>, prefs: Preferences): List<ScoredDeal> =
+        deals.map { deal ->
+            val penalty = when {
+                prefs.isDisliked(deal) -> DISLIKED_PENALTY
+                isHidden(deal, prefs) -> HIDDEN_PENALTY
+                else -> 0.0
+            }
+            val rated = rate(deal, prefs)
+            if (penalty == 0.0) rated else rated.copy(score = rated.score - penalty, reason = null)
+        }.sortedWith(bestFirst)
 
     /** The personal list: deals that clear the threshold. */
     fun forYou(deals: List<Deal>, prefs: Preferences): List<ScoredDeal> =
@@ -122,7 +145,7 @@ object Ranker {
             )
         }
 
-    /** Thumbs down: hides the deal and lowers similar ones. Pressing it again undoes it. */
+    /** Thumbs down: stops suggesting the deal and lowers similar ones. Pressing it again undoes it. */
     fun toggleDislike(prefs: Preferences, deal: Deal): Preferences =
         if (prefs.isDisliked(deal)) {
             learn(prefs, deal, +1.0).copy(dislikedProducts = prefs.dislikedProducts - deal.productKey)
