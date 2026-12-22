@@ -2,7 +2,16 @@ package com.autoshoplist.prefs
 
 import com.autoshoplist.data.Deal
 
-data class ScoredDeal(val deal: Deal, val score: Double, val reason: String?)
+/** Why a deal is shown; the screens put it into words. */
+sealed interface Reason {
+    data class Keyword(val word: String) : Reason
+    data object LikedCategory : Reason
+    data object SimilarToLiked : Reason
+    data object OftenLikedCategory : Reason
+    data object OnList : Reason
+}
+
+data class ScoredDeal(val deal: Deal, val score: Double, val reason: Reason?)
 
 /**
  * Decides how interesting each deal is for the user and learns from thumbs up / thumbs down.
@@ -48,16 +57,16 @@ object Ranker {
         if (!liked && choice == CategoryChoice.HIDE) return null
 
         var score = 0.0
-        var reason: String? = null
+        var reason: Reason? = null
 
         val keyword = prefs.likeKeywords.firstOrNull { TextNorm.matches(it, stems) }
         if (keyword != null) {
             score += KEYWORD_BONUS
-            reason = "Matches “$keyword”"
+            reason = Reason.Keyword(keyword)
         }
         if (choice == CategoryChoice.LIKE) {
             score += CATEGORY_LIKE_BONUS
-            if (reason == null) reason = "You like ${deal.category.label.lowercase()}"
+            if (reason == null) reason = Reason.LikedCategory
         }
 
         val learnedCategory = prefs.learnedCategories[deal.category] ?: 0.0
@@ -72,8 +81,8 @@ object Ranker {
         }
         stemScore = stemScore.coerceIn(-STEM_TOTAL_LIMIT, STEM_TOTAL_LIMIT)
         score += stemScore
-        if (reason == null && bestStem != null && stemScore >= 1.0) reason = "Similar to deals you liked"
-        if (reason == null && learnedCategory >= 1.0) reason = "You often like ${deal.category.label.lowercase()}"
+        if (reason == null && bestStem != null && stemScore >= 1.0) reason = Reason.SimilarToLiked
+        if (reason == null && learnedCategory >= 1.0) reason = Reason.OftenLikedCategory
 
         score += discountBonus(deal)
         // What the user chose explicitly (a liked category or keyword) always stays in "For you";
@@ -81,7 +90,7 @@ object Ranker {
         if (keyword != null || choice == CategoryChoice.LIKE) score = maxOf(score, FOR_YOU_THRESHOLD)
         if (liked) {
             score += LIKED_BONUS
-            reason = "On your list"
+            reason = Reason.OnList
         }
         return ScoredDeal(deal, score, reason)
     }

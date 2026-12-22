@@ -117,13 +117,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             status.value = status.value.copy(refreshing = false, errors = result.errors)
             if (result.errors.isNotEmpty()) {
-                val stores = result.errors.keys.joinToString(" and ") { it.label }
-                _messages.tryEmit(UserMessage("Couldn't update $stores. Showing the last saved deals."))
+                val stores = result.errors.keys.joinToString(" ir ") { it.label }
+                val saved = if (result.snapshot.deals.isEmpty()) "" else " Rodomos paskutinės išsaugotos."
+                _messages.tryEmit(UserMessage("Nepavyko atnaujinti $stores akcijų.$saved"))
             } else if (hadDeals && result.storesWithNewDeals.isNotEmpty()) {
-                val stores = result.storesWithNewDeals.joinToString(" and ") { it.label }
-                _messages.tryEmit(UserMessage("New $stores deals are here"))
+                val stores = result.storesWithNewDeals.joinToString(" ir ") { it.label }
+                _messages.tryEmit(UserMessage("Atsirado naujų $stores akcijų"))
             } else if (hadDeals) {
-                _messages.tryEmit(UserMessage(if (userInitiated) "Deals are up to date" else "You have the latest deals"))
+                _messages.tryEmit(UserMessage(if (userInitiated) "Naujesnių akcijų nėra" else "Rodomos naujausios akcijos"))
             }
         }
     }
@@ -135,7 +136,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val before = prefs.value
         updatePrefs { Ranker.toggleLike(it, deal) }
         if (!before.isLiked(deal)) {
-            _messages.tryEmit(UserMessage("Added to My list. You'll see more like this.", undo = { restore(before) }))
+            _messages.tryEmit(UserMessage("Įdėta į sąrašą. Panašių prekių matysi daugiau.", undo = { restore(before) }))
         }
     }
 
@@ -143,7 +144,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val before = prefs.value
         updatePrefs { Ranker.toggleDislike(it, deal) }
         if (!before.isDisliked(deal)) {
-            _messages.tryEmit(UserMessage("Hidden, also in later weeks. You'll see fewer like this.", undo = { restore(before) }))
+            _messages.tryEmit(UserMessage("Paslėpta ir kitoms savaitėms. Panašių prekių matysi mažiau.", undo = { restore(before) }))
         }
     }
 
@@ -152,8 +153,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val count = deals.count { !before.isDisliked(it) }
         if (count == 0) return
         updatePrefs { Ranker.dislikeAll(it, deals) }
-        val text = if (count == 1) "Hid 1 deal" else "Hid $count deals"
-        _messages.tryEmit(UserMessage("$text. You'll see fewer like these.", undo = { restore(before) }))
+        val products = Format.plural(count, "prekė", "prekės", "prekių")
+        _messages.tryEmit(UserMessage("Paslėpta: $products. Panašių matysi mažiau.", undo = { restore(before) }))
     }
 
     fun likeAll(deals: List<Deal>) {
@@ -161,8 +162,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val count = deals.count { !before.isLiked(it) }
         if (count == 0) return
         updatePrefs { Ranker.likeAll(it, deals) }
-        val text = if (count == 1) "Added 1 deal" else "Added $count deals"
-        _messages.tryEmit(UserMessage("$text to My list.", undo = { restore(before) }))
+        val products = Format.plural(count, "prekė", "prekės", "prekių")
+        _messages.tryEmit(UserMessage("Į sąrašą įdėta: $products.", undo = { restore(before) }))
     }
 
     fun toggleChecked(deal: Deal) = updatePrefs {
@@ -197,7 +198,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 dislikedProducts = emptySet(), oldDislikedIds = emptySet(),
             )
         }
-        _messages.tryEmit(UserMessage("Learning was reset. Your categories and keywords are kept."))
+        _messages.tryEmit(UserMessage("Išmokti dalykai ištrinti. Kategorijos ir žodžiai liko."))
     }
 
     private fun restore(previous: Preferences) = updatePrefs { previous }

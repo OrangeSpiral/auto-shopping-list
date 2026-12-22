@@ -1,214 +1,343 @@
 package com.autoshoplist.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.LocalTextStyle
 import coil3.compose.AsyncImage
 import com.autoshoplist.R
 import com.autoshoplist.data.Deal
+import com.autoshoplist.prefs.Reason
 import com.autoshoplist.prefs.ScoredDeal
-import com.autoshoplist.ui.theme.SaleRed
-import com.autoshoplist.ui.theme.storeColors
+import com.autoshoplist.ui.theme.BlueDark
+import com.autoshoplist.ui.theme.BlueLight
+import com.autoshoplist.ui.theme.Ink
+import com.autoshoplist.ui.theme.Line
+import com.autoshoplist.ui.theme.Muted
+import com.autoshoplist.ui.theme.OnQuietButton
+import com.autoshoplist.ui.theme.Outline
+import com.autoshoplist.ui.theme.QuietButton
+import com.autoshoplist.ui.theme.Raspberry
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+private val CardShape = RoundedCornerShape(22.dp)
+
+/** Space between the card's edge and its texts. */
+val CardTextPadding = 12.dp
+
+private class CardStyles(base: TextStyle) {
+    val title = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, color = Ink)
+    val details = base.copy(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp, color = Muted)
+    val price = base.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.sp, color = Ink)
+    val footer = base.copy(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.sp, color = Muted)
+}
+
+@Composable
+private fun cardStyles(): CardStyles {
+    val base = LocalTextStyle.current
+    return remember(base) { CardStyles(base) }
+}
+
+private const val MAX_TITLE_LINES = 3
+private const val MAX_DETAIL_LINES = 2
+
+private fun detailsText(deal: Deal, withStore: Boolean): String =
+    listOfNotNull(deal.store.label.takeIf { withStore }, deal.details.trim().takeIf { it.isNotEmpty() }).joinToString(", ")
+
+private fun footerLines(scored: ScoredDeal, showReason: Boolean): List<String> = listOfNotNull(
+    Format.validUntil(scored.deal.validTo),
+    scored.deal.unitPrice?.let(Format::unitPrice),
+    if (showReason) reasonText(scored.reason) else null,
+)
+
+/** Only reasons that say more than the category heading above the card and the coloured thumb on it. */
+private fun reasonText(reason: Reason?): String? = when (reason) {
+    is Reason.Keyword -> "Pagal žodį „${reason.word}“"
+    Reason.SimilarToLiked -> "Panašu į patikusias"
+    Reason.LikedCategory, Reason.OftenLikedCategory, Reason.OnList, null -> null
+}
+
+/** How many text lines a card reserves, so that the two cards next to each other are equally tall. */
+data class CardLines(val title: Int, val details: Int, val price: Boolean, val footer: Int)
+
+@Composable
+fun rememberCardLines(
+    pair: List<ScoredDeal>,
+    measurer: TextMeasurer,
+    textWidthPx: Int,
+    showReason: Boolean,
+    withStore: Boolean,
+): CardLines {
+    val styles = cardStyles()
+    return remember(pair, measurer, textWidthPx, showReason, withStore, styles) {
+        fun lines(text: String, style: TextStyle, max: Int): Int =
+            if (text.isEmpty()) 0
+            else measurer.measure(text, style, maxLines = max, constraints = Constraints(maxWidth = textWidthPx)).lineCount
+        CardLines(
+            title = pair.maxOf { lines(it.deal.title, styles.title, MAX_TITLE_LINES) }.coerceAtLeast(1),
+            details = pair.maxOf { lines(detailsText(it.deal, withStore), styles.details, MAX_DETAIL_LINES) },
+            price = pair.any { it.deal.price != null || it.deal.oldPrice != null },
+            footer = pair.maxOf { footerLines(it, showReason).size },
+        )
+    }
+}
+
 @Composable
 fun DealCard(
     scored: ScoredDeal,
+    lines: CardLines,
     liked: Boolean,
     onLike: () -> Unit,
     onDislike: () -> Unit,
     modifier: Modifier = Modifier,
     showReason: Boolean = true,
+    withStore: Boolean = true,
+    /** Shopping list: null elsewhere, otherwise whether the product is ticked off. */
     checked: Boolean? = null,
-    onCheck: (() -> Unit)? = null,
+    onCheck: () -> Unit = {},
     /** Multi-select: null when not selecting, otherwise whether this card is selected. */
     selected: Boolean? = null,
     /** Long press (or a tap while selecting) adds or removes the card from the selection. */
     onSelect: (() -> Unit)? = null,
 ) {
     val deal = scored.deal
-    val pressModifier = if (onSelect != null) {
-        Modifier.combinedClickable(
-            onClick = { if (selected != null) onSelect() },
+    val styles = cardStyles()
+    val tick = selected ?: checked
+    val press = when {
+        checked != null -> Modifier.toggleable(value = checked, role = Role.Checkbox, onValueChange = { onCheck() })
+        onSelect != null && selected != null ->
+            Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onSelect() })
+        onSelect != null -> Modifier.combinedClickable(
+            onClick = {},
             onLongClick = onSelect,
-            onLongClickLabel = "Select",
+            onLongClickLabel = "Pažymėti",
         )
-    } else {
-        Modifier
+        else -> Modifier
     }
-    Card(
-        modifier = modifier.fillMaxWidth().alpha(if (checked == true) 0.55f else 1f).clip(CardDefaults.shape).then(pressModifier),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected == true) MaterialTheme.colorScheme.secondaryContainer
-            else MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    Column(
+        modifier
+            .fillMaxWidth()
+            .alpha(if (checked == true) 0.55f else 1f)
+            .shadow(if (selected == true || checked == true) 0.dp else 3.dp, CardShape, ambientColor = Ink.copy(alpha = 0.3f), spotColor = Ink.copy(alpha = 0.3f))
+            .clip(CardShape)
+            .background(if (selected == true) BlueLight else Color.White)
+            .border(if (selected == true) 3.dp else 1.dp, if (selected == true) Ink else Line, CardShape)
+            .then(press),
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-            if (selected != null && onSelect != null) {
-                Checkbox(checked = selected, onCheckedChange = { onSelect() }, modifier = Modifier.align(Alignment.CenterVertically))
-            } else if (checked != null && onCheck != null) {
-                Checkbox(checked = checked, onCheckedChange = { onCheck() }, modifier = Modifier.align(Alignment.CenterVertically))
+        Picture(deal, tick)
+        Column(Modifier.padding(horizontal = CardTextPadding, vertical = 9.dp)) {
+            Text(
+                deal.title,
+                style = styles.title,
+                minLines = lines.title,
+                maxLines = lines.title,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (checked == true) TextDecoration.LineThrough else null,
+            )
+            if (lines.details > 0) {
+                Text(
+                    detailsText(deal, withStore),
+                    style = styles.details,
+                    minLines = lines.details,
+                    maxLines = lines.details,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
-            Box(
-                Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)).background(Color.White),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (deal.imageUrl != null) {
-                    AsyncImage(
-                        model = deal.imageUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(72.dp),
+            if (lines.price) Price(deal, styles)
+            if (lines.footer > 0) {
+                Text(
+                    footerLines(scored, showReason).joinToString("\n"),
+                    style = styles.footer,
+                    minLines = lines.footer,
+                    maxLines = lines.footer,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (selected == null) {
+            Row(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (checked == null) {
+                    CardButton(
+                        R.drawable.ic_thumb_up,
+                        label = if (liked) "Išimti iš sąrašo" else "Patinka",
+                        background = if (liked) BlueDark else BlueLight,
+                        foreground = if (liked) Color.White else BlueDark,
+                        onClick = onLike,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CardButton(
+                        R.drawable.ic_thumb_down,
+                        label = "Nepatinka",
+                        background = BlueLight,
+                        foreground = BlueDark,
+                        onClick = onDislike,
+                        modifier = Modifier.weight(1f),
                     )
                 } else {
-                    Text(deal.category.emoji, style = MaterialTheme.typography.headlineMedium)
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StoreBadge(deal)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "${deal.category.emoji} ${deal.category.label}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    CardButton(
+                        R.drawable.ic_close,
+                        label = "Išimti iš sąrašo",
+                        background = QuietButton,
+                        foreground = OnQuietButton,
+                        onClick = onLike,
+                        modifier = Modifier.weight(1f),
+                        text = "Išimti",
                     )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    deal.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textDecoration = if (checked == true) TextDecoration.LineThrough else null,
-                )
-                if (deal.details.isNotBlank()) {
-                    Text(
-                        deal.details,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    deal.price?.let {
-                        Text(Format.price(it), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-                    deal.oldPrice?.let {
-                        Text(
-                            Format.price(it),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textDecoration = TextDecoration.LineThrough,
-                        )
-                    }
-                    deal.effectiveDiscount?.let { Pill("−$it%", SaleRed, Color.White) }
-                    deal.offerLabel?.let { Pill(it, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer) }
-                }
-                val footer = listOfNotNull(Format.validUntil(deal.validTo), deal.unitPrice).joinToString(" · ")
-                if (footer.isNotEmpty()) {
-                    Text(footer, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (showReason && scored.reason != null) {
-                    Text(
-                        scored.reason,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-            }
-            if (selected != null) {
-                // While selecting, the bar at the bottom rates the whole selection.
-            } else if (checked == null) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    FilledTonalIconToggleButton(
-                        checked = liked,
-                        onCheckedChange = { onLike() },
-                        modifier = Modifier.semantics { contentDescription = if (liked) "Remove from my list" else "Like" },
-                    ) {
-                        Icon(painterResource(R.drawable.ic_thumb_up), contentDescription = null, modifier = Modifier.size(20.dp))
-                    }
-                    FilledTonalIconToggleButton(
-                        checked = false,
-                        onCheckedChange = { onDislike() },
-                        modifier = Modifier.semantics { contentDescription = "Not interested" },
-                    ) {
-                        Icon(painterResource(R.drawable.ic_thumb_down), contentDescription = null, modifier = Modifier.size(20.dp))
-                    }
-                }
-            } else {
-                IconButton(onClick = onLike) {
-                    Icon(painterResource(R.drawable.ic_close), contentDescription = "Remove from my list", modifier = Modifier.size(20.dp))
                 }
             }
         }
     }
 }
 
+/** The product photo on light blue, with the discount and (when used) the tick on top. */
 @Composable
-fun StoreBadge(deal: Deal) {
-    val (bg, fg) = storeColors(deal.store)
-    Pill(deal.store.label, bg, fg)
+private fun Picture(deal: Deal, tick: Boolean?) {
+    Box(Modifier.fillMaxWidth().height(104.dp).background(BlueLight)) {
+        if (deal.imageUrl != null) {
+            AsyncImage(
+                model = deal.imageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                // The stores' photos have a white background; multiplying turns the white into the card's blue.
+                colorFilter = ColorFilter.tint(BlueLight, BlendMode.Multiply),
+                modifier = Modifier.fillMaxSize().padding(6.dp),
+            )
+        } else {
+            Text(deal.category.emoji, fontSize = 44.sp, lineHeight = 52.sp, modifier = Modifier.align(Alignment.Center))
+        }
+        val discount = deal.effectiveDiscount?.let { "−$it%" }
+        val topBadge = discount ?: deal.offerLabel
+        if (topBadge != null) {
+            Badge(topBadge, Raspberry, Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 8.dp, end = if (tick != null) 42.dp else 8.dp))
+        }
+        if (discount != null && deal.offerLabel != null) {
+            Badge(deal.offerLabel, Ink, Modifier.align(Alignment.BottomStart).padding(8.dp), fontSize = 12)
+        }
+        if (tick != null) Tick(tick, Modifier.align(Alignment.TopEnd).padding(8.dp))
+    }
 }
 
 @Composable
-fun Pill(text: String, background: Color, foreground: Color) {
+private fun Price(deal: Deal, styles: CardStyles) {
+    val price = deal.price?.let(Format::price)
+    val old = deal.oldPrice?.let(Format::oldPrice)
+    val spoken = listOfNotNull(price?.let { "Kaina $it" }, old?.let { "buvo $it €" }).joinToString(", ")
+    Text(
+        buildAnnotatedString {
+            price?.let { append(it) }
+            if (old != null) {
+                if (price != null) append(" ")
+                withStyle(
+                    SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Muted, textDecoration = TextDecoration.LineThrough),
+                ) { append(old) }
+            }
+        },
+        style = styles.price,
+        maxLines = 1,
+        softWrap = false,
+        modifier = if (spoken.isEmpty()) Modifier else Modifier.semantics { contentDescription = spoken },
+    )
+}
+
+@Composable
+private fun CardButton(
+    @DrawableRes icon: Int,
+    label: String,
+    background: Color,
+    foreground: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    text: String? = null,
+) {
+    Row(
+        modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(background)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = label },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = foreground, modifier = Modifier.size(20.dp))
+        if (text != null) {
+            Spacer(Modifier.width(6.dp))
+            Text(text, color = foreground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun Badge(text: String, background: Color, modifier: Modifier = Modifier, fontSize: Int = 14) {
     Text(
         text,
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.Bold,
-        color = foreground,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(background)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+        color = Color.White,
+        fontSize = fontSize.sp,
+        lineHeight = (fontSize + 4).sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 0.sp,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(background).padding(horizontal = 8.dp, vertical = 3.dp),
     )
+}
+
+/** Shows whether the card is ticked; the card itself takes the tap. */
+@Composable
+private fun Tick(on: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(if (on) Ink else Color.White)
+            .border(2.dp, if (on) Ink else Outline, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (on) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+    }
 }

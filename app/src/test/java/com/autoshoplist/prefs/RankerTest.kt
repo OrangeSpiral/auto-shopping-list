@@ -45,7 +45,7 @@ class RankerTest {
         val forYou = Ranker.forYou(all, prefs).map { it.deal.id }
         assertTrue("1" in forYou && "2" in forYou)
         assertNull(Ranker.score(beer, prefs))
-        assertEquals("Matches “pieno”", Ranker.score(milk, prefs)!!.reason)
+        assertEquals(Reason.Keyword("pieno"), Ranker.score(milk, prefs)!!.reason)
     }
 
     @Test

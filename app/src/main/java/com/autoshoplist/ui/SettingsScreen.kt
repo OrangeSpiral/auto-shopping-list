@@ -1,120 +1,168 @@
 package com.autoshoplist.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.autoshoplist.R
+import androidx.compose.ui.unit.sp
 import com.autoshoplist.data.Store
+import com.autoshoplist.ui.theme.BlueDark
+import com.autoshoplist.ui.theme.Ink
+import com.autoshoplist.ui.theme.Lavender
+import com.autoshoplist.ui.theme.Line
+import com.autoshoplist.ui.theme.Muted
+import com.autoshoplist.ui.theme.QuietButton
+import com.autoshoplist.ui.theme.Raspberry
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(state: UiState, viewModel: MainViewModel, onBack: () -> Unit) {
     var confirmReset by rememberSaveable { mutableStateOf(false) }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
-                },
-            )
-        },
-    ) { padding ->
+    Column(Modifier.fillMaxSize().background(Color.White).navigationBarsPadding().imePadding()) {
+        AppHeader(title = "Nustatymai", onBack = onBack)
         Column(
             Modifier
-                .fillMaxSize()
-                .padding(padding)
+                .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Categories", style = MaterialTheme.typography.titleMedium)
+            PageHeading("Kategorijos")
             CategoryChoices(state.prefs) { c, choice -> viewModel.setCategoryChoice(c, choice) }
-            HorizontalDivider()
-            KeywordEditor(
-                title = "Always show deals for…",
-                hint = "e.g. pienas, kava",
-                words = state.prefs.likeKeywords,
-                onAdd = { viewModel.addKeyword(it, like = true) },
-                onRemove = viewModel::removeKeyword,
-            )
-            KeywordEditor(
-                title = "Never show deals for…",
-                hint = "e.g. gėlės",
-                words = state.prefs.hideKeywords,
-                onAdd = { viewModel.addKeyword(it, like = false) },
-                onRemove = viewModel::removeKeyword,
-            )
-            HorizontalDivider()
-            Text("Updates", style = MaterialTheme.typography.titleSmall)
-            Text(
-                "IKI publishes new deals on Mondays, MAXIMA on Tuesdays. The app checks both stores each time you open it " +
-                    "and never runs in the background or sends notifications.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            HorizontalDivider()
-            Text("What the app has learned", style = MaterialTheme.typography.titleSmall)
-            val learned = state.prefs.learnedCategories.entries.sortedByDescending { it.value }
-            Text(
-                if (learned.isEmpty()) "Nothing yet. Use 👍 and 👎 on deals."
-                else learned.joinToString("\n") { (c, v) -> "${c.emoji} ${c.label}: ${if (v > 0) "more" else "less"} (${"%+.1f".format(v)})" } +
-                    "\n${state.prefs.learnedStems.size} words learned from your choices",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            OutlinedButton(onClick = { confirmReset = true }) { Text("Reset learning") }
-            HorizontalDivider()
-            Text("Data", style = MaterialTheme.typography.titleSmall)
-            for (store in Store.entries) {
-                val count = state.snapshot.deals.count { it.store == store }
-                Text(
-                    "${store.label}: $count deals, updated ${Format.updated(state.snapshot.updatedAt[store])}",
-                    style = MaterialTheme.typography.bodySmall,
+
+            PageHeading("Žodžiai", Modifier.padding(top = 12.dp))
+            Panel { KeywordEditors(state.prefs, viewModel) }
+
+            PageHeading("Atnaujinimas", Modifier.padding(top = 12.dp))
+            Panel {
+                for (store in Store.entries) {
+                    val count = state.snapshot.deals.count { it.store == store }
+                    Column {
+                        Text(store.label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Body("${Format.deals(count)}, ${Format.updated(state.snapshot.updatedAt[store])}")
+                    }
+                }
+                Body(
+                    "IKI naujas akcijas skelbia pirmadieniais, MAXIMA – antradieniais. Programėlė abi parduotuves patikrina, " +
+                        "kai ją atidarai. Fone ji neveikia ir pranešimų nesiunčia.",
+                )
+                PrimaryButton(
+                    if (state.refreshing) "Ieškome naujų akcijų…" else "Tikrinti dabar",
+                    { viewModel.refresh() },
+                    Modifier.fillMaxWidth(),
+                    background = Lavender,
+                    foreground = Ink,
                 )
             }
-            Text(
-                "Deals are read from the public offer pages on iki.lt and maxima.lt. Everything you choose stays on this phone. " +
-                    "AutoShopList is not affiliated with IKI or MAXIMA.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+            PageHeading("Ko programėlė išmoko", Modifier.padding(top = 12.dp))
+            Panel {
+                val learned = state.prefs.learnedCategories.entries.sortedByDescending { it.value }
+                if (learned.isEmpty()) {
+                    Body("Dar nieko. Vertink prekes nykščiais aukštyn ir žemyn.")
+                } else {
+                    for ((category, value) in learned) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${category.emoji}  ${category.label}",
+                                color = BlueDark,
+                                fontSize = 14.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            )
+                            Body((if (value > 0) "daugiau" else "mažiau") + " (${String.format(Format.lt, "%+.1f", value)})")
+                        }
+                    }
+                    Body("Iš tavo pasirinkimų išmokta žodžių: ${state.prefs.learnedStems.size}")
+                }
+                PrimaryButton(
+                    "Ištrinti, ko išmoko",
+                    { confirmReset = true },
+                    Modifier.fillMaxWidth(),
+                    background = QuietButton,
+                    foreground = Raspberry,
+                )
+            }
+
+            Body(
+                "Akcijos skaitomos iš viešų iki.lt ir maxima.lt puslapių. Viskas, ką pasirenki, lieka tik šiame telefone. " +
+                    "AutoShopList nesusijusi su IKI ir MAXIMA.",
+                Modifier.padding(top = 8.dp, bottom = 12.dp),
             )
-            Spacer(Modifier.height(24.dp))
         }
     }
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
-            title = { Text("Reset learning?") },
-            text = { Text("Forget what was learned from 👍 and 👎 and show hidden deals again. Your categories, keywords and My list stay.") },
-            confirmButton = {
-                TextButton(onClick = { confirmReset = false; viewModel.resetLearning() }) { Text("Reset") }
+            containerColor = Color.White,
+            title = { Text("Ištrinti, ko programėlė išmoko?", fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Text(
+                    "Programėlė pamirš, ko išmoko iš tavo nykščių, ir vėl rodys paslėptas prekes. " +
+                        "Kategorijos, žodžiai ir sąrašas liks.",
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                )
             },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(onClick = { confirmReset = false; viewModel.resetLearning() }) {
+                    Text("Ištrinti", color = Raspberry, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text("Atšaukti", color = Ink, fontWeight = FontWeight.Bold) }
+            },
         )
     }
+}
+
+@Composable
+fun PageHeading(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        color = Ink,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        fontWeight = FontWeight.ExtraBold,
+        modifier = modifier.semantics { heading() },
+    )
+}
+
+@Composable
+private fun Panel(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().border(1.dp, Line, RoundedCornerShape(20.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun Body(text: String, modifier: Modifier = Modifier) {
+    Text(text, color = Muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = modifier)
 }

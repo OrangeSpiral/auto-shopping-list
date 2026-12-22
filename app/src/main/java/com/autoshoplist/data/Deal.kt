@@ -10,21 +10,21 @@ enum class Store(val label: String) {
 
 /** Store-independent product groups. Both stores' own categories are mapped onto these. */
 enum class Category(val label: String, val emoji: String) {
-    FRUIT_VEG("Fruit & vegetables", "🥦"),
-    DAIRY_EGGS("Dairy & eggs", "🥛"),
-    MEAT("Meat", "🥩"),
-    FISH("Fish & ready meals", "🐟"),
-    BAKERY("Bread & bakery", "🍞"),
-    SWEETS("Sweets & cakes", "🍫"),
-    FROZEN("Frozen food", "🧊"),
-    PANTRY("Pantry & snacks", "🥫"),
-    DRINKS("Drinks, coffee & tea", "🥤"),
-    BABY("Baby & kids", "🧸"),
-    PETS("Pets", "🐾"),
-    HOUSEHOLD("Household", "🧽"),
-    COSMETICS("Cosmetics & hygiene", "🧴"),
-    PLANTS("Flowers & plants", "💐"),
-    OTHER("Other", "🛍️");
+    FRUIT_VEG("Vaisiai ir daržovės", "🥦"),
+    DAIRY_EGGS("Pieno produktai ir kiaušiniai", "🥛"),
+    MEAT("Mėsa", "🥩"),
+    FISH("Žuvis ir kulinarija", "🐟"),
+    BAKERY("Duona ir kepiniai", "🍞"),
+    SWEETS("Saldumynai ir konditerija", "🍫"),
+    FROZEN("Šaldytas maistas ir ledai", "🧊"),
+    PANTRY("Bakalėja ir užkandžiai", "🥫"),
+    DRINKS("Gėrimai, kava ir arbata", "🥤"),
+    BABY("Kūdikiams ir vaikams", "🧸"),
+    PETS("Gyvūnams", "🐾"),
+    HOUSEHOLD("Namų ūkio prekės", "🧽"),
+    COSMETICS("Kosmetika ir higiena", "🧴"),
+    PLANTS("Gėlės ir augalai", "💐"),
+    OTHER("Kitos prekės", "🛍️");
 
     companion object {
         /** IKI uses WordPress taxonomy slugs, e.g. "pieno-gaminiai-ir-kiausiniai". */

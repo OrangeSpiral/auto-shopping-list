@@ -2,14 +2,16 @@
 
 An Android app that collects this week's **IKI** and **MAXIMA** deals (Lithuania) and shows only the ones that matter to you. It learns what you like from 👍 and 👎, so you no longer have to scroll through two store apps every week.
 
+The app itself is in Lithuanian; the tab names are given below in brackets.
+
 ## Features
 
-- **For you**: deals from both stores ranked for you. Liked categories and keywords always show up; everything else has to earn its place.
+- **For you** (Tau): deals from both stores ranked for you, grouped by category. Liked categories and keywords always show up; everything else has to earn its place.
 - **Learns from you**: 👍 a deal and similar products (same words, brand, category) move up; 👎 hides it and lowers similar ones. Ratings belong to the product, so they still count when it returns with a different discount.
-- **All deals**: every current deal, grouped by category, with search (`pienas`, `kava`, `Nivea`…) and a store filter.
-- **To rate**: deals you have not given 👍 or 👎 yet, so you can go through new ones quickly. A rated deal leaves the list. Hold a deal to select several (or a whole category) and dislike or like them in one go, with undo.
-- **My list**: deals you liked, grouped by store, with tick boxes for use in the shop.
-- **Updates when you open it**: IKI publishes new deals on Mondays and MAXIMA on Tuesdays. Each time you open the app it shows "Checking for new deals…" for a moment and downloads the latest offers. Nothing runs in the background and there are no notifications.
+- **All deals** (Visos): every current deal, grouped by category, with search (`pienas`, `kava`, `Nivea`…) and a store filter.
+- **To rate** (Įvertinti): deals you have not given 👍 or 👎 yet, so you can go through new ones quickly. A rated deal leaves the list. Hold a deal to select several (or a whole category) and dislike or like them in one go, with undo.
+- **My list** (Sąrašas): deals you liked, grouped by store, with tick boxes for use in the shop.
+- **Updates when you open it**: IKI publishes new deals on Mondays and MAXIMA on Tuesdays. Each time you open the app it shows for a moment that it is checking for new deals and downloads the latest offers. Nothing runs in the background and there are no notifications.
 - **Private**: no account or server. Your choices are stored only on the phone.
 
 ## How it works
@@ -65,4 +67,4 @@ The release build is signed with the local debug key so it can be installed dire
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The bundled Plus Jakarta Sans font is under the [SIL Open Font License](app/src/main/assets/PlusJakartaSans-OFL.txt).
