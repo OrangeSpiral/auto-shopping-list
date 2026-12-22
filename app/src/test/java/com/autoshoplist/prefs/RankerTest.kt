@@ -54,7 +54,7 @@ class RankerTest {
         assertFalse(Ranker.forYou(all, start).any { it.deal.id == "6" })
 
         val learned = Ranker.toggleLike(start, butter)
-        assertTrue(butter.id in learned.likedIds)
+        assertTrue(learned.isLiked(butter))
         val before = Ranker.score(butter2, start)!!.score
         val after = Ranker.score(butter2, learned)!!.score
         assertTrue("liking 'Sviestas' should raise another 'Sviestas' ($before → $after)", after > before)
@@ -77,7 +77,7 @@ class RankerTest {
         val lowDiscountMilk = deal("9", "Pienas ŽEMAITIJOS", Category.DAIRY_EGGS, null)
         assertTrue(Ranker.forYou(listOf(lowDiscountMilk), liked).isNotEmpty())
         var prefs = liked
-        repeat(3) { i -> prefs = Ranker.toggleDislike(prefs, milk.copy(id = "d$i")) }
+        repeat(3) { i -> prefs = Ranker.toggleDislike(prefs, milk.copy(id = "d$i", title = "Pienas DVARO $i")) }
         assertEquals(listOf("9"), Ranker.forYou(listOf(lowDiscountMilk), prefs).map { it.deal.id })
         // ...but it now ranks below an untouched liked-category deal.
         assertTrue(Ranker.score(lowDiscountMilk, prefs)!!.score <= Ranker.score(shampoo.copy(category = Category.DAIRY_EGGS), prefs)!!.score)
@@ -89,19 +89,19 @@ class RankerTest {
         val back = Ranker.toggleLike(Ranker.toggleLike(start, milk), milk)
         assertEquals(start.learnedStems, back.learnedStems)
         assertEquals(start.learnedCategories, back.learnedCategories)
-        assertTrue(back.likedIds.isEmpty())
+        assertTrue(back.likedProducts.isEmpty())
 
         val back2 = Ranker.toggleDislike(Ranker.toggleDislike(start, milk), milk)
         assertEquals(start.learnedStems, back2.learnedStems)
-        assertTrue(back2.dislikedIds.isEmpty())
+        assertTrue(back2.dislikedProducts.isEmpty())
     }
 
     @Test
     fun likeAfterDislikeMovesTheDeal() {
         val disliked = Ranker.toggleDislike(Preferences(), milk)
         val liked = Ranker.toggleLike(disliked, milk)
-        assertTrue(milk.id in liked.likedIds)
-        assertFalse(milk.id in liked.dislikedIds)
+        assertTrue(liked.isLiked(milk))
+        assertFalse(liked.isDisliked(milk))
         assertNotNull(Ranker.score(milk, liked))
     }
 
@@ -115,7 +115,7 @@ class RankerTest {
     @Test
     fun learningIsBounded() {
         var prefs = Preferences()
-        repeat(50) { i -> prefs = Ranker.toggleLike(prefs, milk.copy(id = "m$i")) }
+        repeat(50) { i -> prefs = Ranker.toggleLike(prefs, milk.copy(id = "m$i", title = "Pienas DVARO $i")) }
         assertTrue(prefs.learnedCategories.getValue(Category.DAIRY_EGGS) <= 3.0)
         assertTrue(prefs.learnedStems.values.all { it <= 6.0 })
     }
@@ -129,11 +129,11 @@ class RankerTest {
 
     @Test
     fun dislikingSeveralDealsAtOnceMatchesDislikingThemOneByOne() {
-        val prefs = Preferences(likedIds = setOf("3"))
+        val prefs = Preferences(likedProducts = setOf(shampoo.productKey))
         val bulk = Ranker.dislikeAll(prefs, listOf(beer, flowers))
         val oneByOne = Ranker.toggleDislike(Ranker.toggleDislike(prefs, beer), flowers)
         assertEquals(oneByOne, bulk)
-        assertEquals(setOf("7", "4"), bulk.dislikedIds)
+        assertEquals(setOf(beer.productKey, flowers.productKey), bulk.dislikedProducts)
         assertFalse(Ranker.rankAll(all, bulk).any { it.deal.id == "7" || it.deal.id == "4" })
         // Already disliked deals are not toggled back.
         assertEquals(bulk, Ranker.dislikeAll(bulk, listOf(beer)))
@@ -142,7 +142,26 @@ class RankerTest {
     @Test
     fun likingSeveralDealsAtOnceAddsThemAllToMyList() {
         val bulk = Ranker.likeAll(Preferences(), listOf(milk, butter))
-        assertEquals(setOf("1", "5"), bulk.likedIds)
+        assertEquals(setOf(milk.productKey, butter.productKey), bulk.likedProducts)
         assertEquals(bulk, Ranker.likeAll(bulk, listOf(milk)))
+    }
+
+    @Test
+    fun rateBelongsToTheProductNotToTheWeeklyOffer() {
+        val nextWeek = milk.copy(id = "99", title = "PIENAS Dvaro", details = "1 l, 1,29 Eur/l", discountPercent = 10)
+        val liked = Ranker.toggleLike(Preferences(), milk).pruneIds(setOf("99"))
+        assertTrue(liked.isLiked(nextWeek))
+        val disliked = Ranker.toggleDislike(Preferences(), milk).pruneIds(setOf("99"))
+        assertNull(Ranker.score(nextWeek, disliked))
+        // A different product, or the same name in the other store, is rated on its own.
+        assertFalse(liked.isRated(milk2))
+        assertFalse(liked.isRated(nextWeek.copy(store = Store.MAXIMA)))
+    }
+
+    @Test
+    fun selectingTwoOffersOfOneProductRatesItOnce() {
+        val twin = milk.copy(id = "98")
+        assertEquals(Ranker.toggleLike(Preferences(), milk), Ranker.likeAll(Preferences(), listOf(milk, twin)))
+        assertEquals(Ranker.toggleDislike(Preferences(), milk), Ranker.dislikeAll(Preferences(), listOf(milk, twin)))
     }
 }

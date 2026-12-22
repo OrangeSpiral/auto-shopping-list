@@ -80,7 +80,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val snap = repository.load()
             snapshot.value = snap
-            prefs.value = prefsStore.load()
+            // Turn ratings from older versions into product ratings while last week's deals are still saved.
+            val saved = prefsStore.load()
+            val converted = saved.ratingsByProduct(snap.deals)
+            if (converted != saved) prefsStore.save(converted)
+            prefs.value = converted
             status.value = status.value.copy(loaded = true)
             refreshOnOpen()
         }
@@ -107,7 +111,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = repository.refresh()
             snapshot.value = result.snapshot
             val currentIds = result.snapshot.deals.mapTo(HashSet()) { it.id }
-            if (result.errors.isEmpty()) updatePrefs { it.pruneIds(currentIds) }
+            updatePrefs {
+                val converted = it.ratingsByProduct(result.snapshot.deals)
+                if (result.errors.isEmpty()) converted.pruneIds(currentIds) else converted
+            }
             status.value = status.value.copy(refreshing = false, errors = result.errors)
             if (result.errors.isNotEmpty()) {
                 val stores = result.errors.keys.joinToString(" and ") { it.label }
@@ -127,7 +134,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleLike(deal: Deal) {
         val before = prefs.value
         updatePrefs { Ranker.toggleLike(it, deal) }
-        if (deal.id !in before.likedIds) {
+        if (!before.isLiked(deal)) {
             _messages.tryEmit(UserMessage("Added to My list. You'll see more like this.", undo = { restore(before) }))
         }
     }
@@ -135,14 +142,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleDislike(deal: Deal) {
         val before = prefs.value
         updatePrefs { Ranker.toggleDislike(it, deal) }
-        if (deal.id !in before.dislikedIds) {
-            _messages.tryEmit(UserMessage("Hidden. You'll see fewer deals like this.", undo = { restore(before) }))
+        if (!before.isDisliked(deal)) {
+            _messages.tryEmit(UserMessage("Hidden, also in later weeks. You'll see fewer like this.", undo = { restore(before) }))
         }
     }
 
     fun dislikeAll(deals: List<Deal>) {
         val before = prefs.value
-        val count = deals.count { it.id !in before.dislikedIds }
+        val count = deals.count { !before.isDisliked(it) }
         if (count == 0) return
         updatePrefs { Ranker.dislikeAll(it, deals) }
         val text = if (count == 1) "Hid 1 deal" else "Hid $count deals"
@@ -151,7 +158,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun likeAll(deals: List<Deal>) {
         val before = prefs.value
-        val count = deals.count { it.id !in before.likedIds }
+        val count = deals.count { !before.isLiked(it) }
         if (count == 0) return
         updatePrefs { Ranker.likeAll(it, deals) }
         val text = if (count == 1) "Added 1 deal" else "Added $count deals"
@@ -184,7 +191,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun finishOnboarding() = updatePrefs { it.copy(onboarded = true) }
 
     fun resetLearning() {
-        updatePrefs { it.copy(learnedCategories = emptyMap(), learnedStems = emptyMap(), dislikedIds = emptySet()) }
+        updatePrefs {
+            it.copy(
+                learnedCategories = emptyMap(), learnedStems = emptyMap(),
+                dislikedProducts = emptySet(), oldDislikedIds = emptySet(),
+            )
+        }
         _messages.tryEmit(UserMessage("Learning was reset. Your categories and keywords are kept."))
     }
 
@@ -211,8 +223,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     TextNorm.normalize(s.deal.title).contains(TextNorm.normalize(queryStems))
             }
             // Disliked deals and hidden categories are already left out of `ranked`.
-            val toRate = ranked.filter { it.deal.id !in prefs.likedIds }
-            val myList = ranked.filter { it.deal.id in prefs.likedIds }
+            val toRate = ranked.filterNot { prefs.isRated(it.deal) }
+            val myList = ranked.filter { prefs.isLiked(it.deal) }
                 .sortedWith(compareBy<ScoredDeal> { it.deal.store }.thenBy { it.deal.category }.thenBy { it.deal.title })
             return Lists(forYou = forYou, all = all, toRate = toRate, myList = myList)
         }

@@ -1,7 +1,12 @@
 package com.autoshoplist.data
 
-import com.autoshoplist.prefs.Preferences
 import com.autoshoplist.prefs.CategoryChoice
+import com.autoshoplist.prefs.Preferences
+import com.autoshoplist.prefs.PreferencesStore
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -10,8 +15,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.IOException
-import java.time.LocalDate
 
 class DealRepositoryTest {
 
@@ -89,8 +92,10 @@ class DealRepositoryTest {
             hideKeywords = listOf("gėlės"),
             learnedCategories = mapOf(Category.SWEETS to 1.2),
             learnedStems = mapOf("nutell" to 1.5),
-            likedIds = setOf("iki-1"),
-            dislikedIds = setOf("iki-2"),
+            likedProducts = setOf("IKI:pienas"),
+            dislikedProducts = setOf("IKI:alus"),
+            oldLikedIds = setOf("iki-1"),
+            oldDislikedIds = setOf("iki-2"),
             checkedIds = setOf("iki-1"),
         )
         assertEquals(prefs, Preferences.fromJson(JSONObject(prefs.toJson().toString())))
@@ -98,11 +103,41 @@ class DealRepositoryTest {
     }
 
     @Test
-    fun pruningForgetsDealsThatAreGone() {
-        val prefs = Preferences(likedIds = setOf("a", "b"), dislikedIds = setOf("c"), checkedIds = setOf("a"))
-        val pruned = prefs.pruneIds(setOf("a"))
-        assertEquals(setOf("a"), pruned.likedIds)
-        assertTrue(pruned.dislikedIds.isEmpty())
-        assertEquals(setOf("a"), pruned.checkedIds)
+    fun pruningForgetsTicksButKeepsRatings() {
+        val prefs = Preferences(likedProducts = setOf("IKI:a"), dislikedProducts = setOf("IKI:c"), checkedIds = setOf("a", "b"))
+        assertEquals(prefs.copy(checkedIds = setOf("a")), prefs.pruneIds(setOf("a")))
+    }
+
+    @Test
+    fun ratingsSavedByOlderVersionsBecomeProductRatings() {
+        val dir = Files.createTempDirectory("prefs").toFile()
+        val file = File(dir, "preferences.json")
+        val old = """{"version":1,"onboarded":true,"categoryChoices":{"PLANTS":"HIDE"},"likeKeywords":["pienas"],
+            "learnedCategories":{"SWEETS":1.2},"learnedStems":{"nutell":2},
+            "likedIds":["1","2"],"dislikedIds":["3","gone"],"checkedIds":["1"]}"""
+        file.writeText(old)
+        fun deal(id: String, title: String) = Deal(id = id, store = Store.IKI, title = title)
+        val saved = listOf(deal("1", "Pienas DVARO"), deal("2", "Šampūnas NIVEA"), deal("3", "Alus"), deal("4", "Duona"))
+
+        val store = PreferencesStore(file)
+        val loaded = store.load()
+        val converted = loaded.ratingsByProduct(saved)
+        assertEquals(saved.take(2), saved.filter(converted::isLiked))
+        assertEquals(listOf(saved[2]), saved.filter(converted::isDisliked))
+        // A rating whose deal is not known yet waits; nothing is thrown away.
+        assertEquals(setOf("gone"), converted.oldDislikedIds)
+        // Everything else is untouched.
+        assertEquals(
+            loaded,
+            converted.copy(
+                likedProducts = emptySet(), dislikedProducts = emptySet(),
+                oldLikedIds = loaded.oldLikedIds, oldDislikedIds = loaded.oldDislikedIds,
+            ),
+        )
+        store.save(converted)
+        assertEquals(converted, store.load())
+        assertEquals(converted, converted.ratingsByProduct(saved))
+        assertEquals(old, File(dir, "preferences-v1.json").readText())
+        dir.deleteRecursively()
     }
 }

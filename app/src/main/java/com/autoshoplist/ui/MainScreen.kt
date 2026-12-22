@@ -359,7 +359,7 @@ private fun LazyListScope.dealItems(items: List<ScoredDeal>, state: UiState, vie
     items(items, key = { it.deal.id }) { scored ->
         DealCard(
             scored = scored,
-            liked = scored.deal.id in state.prefs.likedIds,
+            liked = state.prefs.isLiked(scored.deal),
             onLike = { viewModel.toggleLike(scored.deal) },
             onDislike = { viewModel.toggleDislike(scored.deal) },
             selected = if (selection?.active == true) scored.deal.id in selection.ids else null,

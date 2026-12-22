@@ -12,7 +12,17 @@ class PreferencesStore(private val file: File) {
     @Synchronized
     fun load(): Preferences =
         if (!file.exists()) Preferences()
-        else runCatching { Preferences.fromJson(JSONObject(file.readText())) }.getOrDefault(Preferences())
+        else runCatching {
+            val json = JSONObject(file.readText())
+            backUpOldFormat(json.optInt("version", 1))
+            Preferences.fromJson(json)
+        }.getOrDefault(Preferences())
+
+    /** Keeps one untouched copy of a file written by an older version before it is converted. */
+    private fun backUpOldFormat(version: Int) {
+        val backup = File(file.parentFile, "preferences-v$version.json")
+        if (version < Preferences.VERSION && !backup.exists()) runCatching { file.copyTo(backup) }
+    }
 
     @Synchronized
     fun save(prefs: Preferences) {

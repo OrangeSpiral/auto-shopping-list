@@ -27,8 +27,8 @@ class ListsTest {
     @Test
     fun toRateHoldsOnlyDealsWithoutLikeOrDislike() {
         val prefs = Preferences(
-            likedIds = setOf("liked"),
-            dislikedIds = setOf("disliked"),
+            likedProducts = setOf(snapshot.deals[0].productKey),
+            dislikedProducts = setOf(snapshot.deals[1].productKey),
             categoryChoices = mapOf(Category.PLANTS to CategoryChoice.HIDE),
         )
         val lists = MainViewModel.buildLists(snapshot, prefs, store = null, query = "")

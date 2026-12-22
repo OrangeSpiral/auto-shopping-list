@@ -1,5 +1,6 @@
 package com.autoshoplist.data
 
+import com.autoshoplist.prefs.TextNorm
 import java.time.LocalDate
 
 enum class Store(val label: String) {
@@ -97,6 +98,16 @@ data class Deal(
             val old = oldPrice ?: return null
             if (old <= 0.0 || p >= old) null else Math.round((1 - p / old) * 100).toInt()
         }
+
+    /**
+     * Identifies the product rather than this week's offer: the store plus the product name, ignoring
+     * capitals, accents and punctuation. The stores give every new offer a new [id], and the details can
+     * hold prices and dates, so neither can be used to recognise the same product next week.
+     */
+    val productKey: String by lazy {
+        val name = TextNorm.normalize(title)
+        if (name.isEmpty()) id else "${store.name}:$name"
+    }
 
     fun isActiveOn(day: LocalDate): Boolean =
         (validTo == null || !day.isAfter(validTo)) && (validFrom == null || !day.isBefore(validFrom))

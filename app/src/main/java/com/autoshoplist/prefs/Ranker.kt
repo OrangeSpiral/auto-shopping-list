@@ -14,7 +14,8 @@ data class ScoredDeal(val deal: Deal, val score: Double, val reason: String?)
  *  - learned word weights (brands, product names): −6…+6 in total
  *  - discount size: up to +2.5
  * Deals scoring at least [FOR_YOU_THRESHOLD] appear in "For you". Deals in a liked category or
- * matching a keyword always do, unless the user gave that exact deal a thumbs down.
+ * matching a keyword always do, unless the user gave that product a thumbs down.
+ * Thumbs belong to the product, so they still count when it returns with another discount.
  */
 object Ranker {
 
@@ -39,10 +40,10 @@ object Ranker {
 
     /** Null means the deal must be hidden. */
     fun score(deal: Deal, prefs: Preferences): ScoredDeal? {
-        if (deal.id in prefs.dislikedIds) return null
+        if (prefs.isDisliked(deal)) return null
         val choice = prefs.choiceFor(deal.category)
         val stems = stemsOf(deal)
-        val liked = deal.id in prefs.likedIds
+        val liked = prefs.isLiked(deal)
         if (!liked && prefs.hideKeywords.any { TextNorm.matches(it, stems) }) return null
         if (!liked && choice == CategoryChoice.HIDE) return null
 
@@ -76,7 +77,7 @@ object Ranker {
 
         score += discountBonus(deal)
         // What the user chose explicitly (a liked category or keyword) always stays in "For you";
-        // learning only changes the order there. A single 👎 removes just that one deal.
+        // learning only changes the order there. A single 👎 removes just that one product.
         if (keyword != null || choice == CategoryChoice.LIKE) score = maxOf(score, FOR_YOU_THRESHOLD)
         if (liked) {
             score += LIKED_BONUS
@@ -102,33 +103,36 @@ object Ranker {
 
     /** Thumbs up. Pressing it again undoes it. */
     fun toggleLike(prefs: Preferences, deal: Deal): Preferences =
-        if (deal.id in prefs.likedIds) {
-            learn(prefs, deal, -1.0).copy(likedIds = prefs.likedIds - deal.id, checkedIds = prefs.checkedIds - deal.id)
+        if (prefs.isLiked(deal)) {
+            learn(prefs, deal, -1.0).copy(likedProducts = prefs.likedProducts - deal.productKey, checkedIds = prefs.checkedIds - deal.id)
         } else {
-            val base = if (deal.id in prefs.dislikedIds) learn(prefs, deal, +1.0) else prefs
-            learn(base, deal, +1.0).copy(likedIds = prefs.likedIds + deal.id, dislikedIds = prefs.dislikedIds - deal.id)
+            val base = if (prefs.isDisliked(deal)) learn(prefs, deal, +1.0) else prefs
+            learn(base, deal, +1.0).copy(
+                likedProducts = prefs.likedProducts + deal.productKey,
+                dislikedProducts = prefs.dislikedProducts - deal.productKey,
+            )
         }
 
     /** Thumbs down: hides the deal and lowers similar ones. Pressing it again undoes it. */
     fun toggleDislike(prefs: Preferences, deal: Deal): Preferences =
-        if (deal.id in prefs.dislikedIds) {
-            learn(prefs, deal, +1.0).copy(dislikedIds = prefs.dislikedIds - deal.id)
+        if (prefs.isDisliked(deal)) {
+            learn(prefs, deal, +1.0).copy(dislikedProducts = prefs.dislikedProducts - deal.productKey)
         } else {
-            val base = if (deal.id in prefs.likedIds) learn(prefs, deal, -1.0) else prefs
+            val base = if (prefs.isLiked(deal)) learn(prefs, deal, -1.0) else prefs
             learn(base, deal, -1.0).copy(
-                dislikedIds = prefs.dislikedIds + deal.id,
-                likedIds = prefs.likedIds - deal.id,
+                dislikedProducts = prefs.dislikedProducts + deal.productKey,
+                likedProducts = prefs.likedProducts - deal.productKey,
                 checkedIds = prefs.checkedIds - deal.id,
             )
         }
 
     /** 👎 for several deals at once (deals already disliked are left as they are). */
     fun dislikeAll(prefs: Preferences, deals: List<Deal>): Preferences =
-        deals.filter { it.id !in prefs.dislikedIds }.fold(prefs) { p, deal -> toggleDislike(p, deal) }
+        deals.filterNot(prefs::isDisliked).distinctBy { it.productKey }.fold(prefs) { p, deal -> toggleDislike(p, deal) }
 
     /** 👍 for several deals at once (deals already liked are left as they are). */
     fun likeAll(prefs: Preferences, deals: List<Deal>): Preferences =
-        deals.filter { it.id !in prefs.likedIds }.fold(prefs) { p, deal -> toggleLike(p, deal) }
+        deals.filterNot(prefs::isLiked).distinctBy { it.productKey }.fold(prefs) { p, deal -> toggleLike(p, deal) }
 
     private fun learn(prefs: Preferences, deal: Deal, direction: Double): Preferences {
         val categories = prefs.learnedCategories.toMutableMap()
