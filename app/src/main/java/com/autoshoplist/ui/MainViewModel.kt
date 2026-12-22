@@ -218,10 +218,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val active = snapshot.deals.filter { it.isActiveOn(today) && (store == null || it.store == store) }
             val ranked = Ranker.rankAll(active, prefs)
             val forYou = ranked.filter { it.score >= Ranker.FOR_YOU_THRESHOLD }
-            val queryStems = query.trim()
-            val all = if (queryStems.isEmpty()) ranked else ranked.filter { s ->
-                TextNorm.matches(queryStems, Ranker.stemsOf(s.deal)) ||
-                    TextNorm.normalize(s.deal.title).contains(TextNorm.normalize(queryStems))
+            val all = if (query.isBlank()) ranked else ranked.filter {
+                TextNorm.containsWording("${it.deal.title} ${it.deal.details}", query)
             }
             // Disliked deals and hidden categories are already left out of `ranked`.
             val toRate = ranked.filterNot { prefs.isRated(it.deal) }

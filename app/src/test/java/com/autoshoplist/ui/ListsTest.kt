@@ -37,6 +37,25 @@ class ListsTest {
     }
 
     @Test
+    fun searchFindsOnlyTheTypedWording() {
+        val deals = DealSnapshot(
+            deals = listOf(
+                deal("milk", "Pienas DVARO", Category.DAIRY_EGGS),
+                deal("buns", "Pieniškos bandelės", Category.BAKERY),
+                deal("goat", "Ožkų pieno sūris", Category.DAIRY_EGGS),
+                deal("oat", "Avižų gėrimas", Category.DRINKS).copy(details = "ne pienas, 1 l"),
+            ),
+        )
+        fun search(query: String) =
+            MainViewModel.buildLists(deals, Preferences(), store = null, query = query).all.map { it.deal.id }.toSet()
+        assertEquals(setOf("milk", "oat"), search("pienas"))
+        assertEquals(setOf("milk"), search("dvaro PIENAS "))
+        assertEquals(setOf("goat"), search("suris"))
+        assertEquals(setOf("buns"), search("pieniškos"))
+        assertEquals(4, search("  ").size)
+    }
+
+    @Test
     fun everythingIsToRateAtTheStart() {
         val lists = MainViewModel.buildLists(snapshot, Preferences(), store = null, query = "")
         assertEquals(snapshot.deals.size, lists.toRate.size)

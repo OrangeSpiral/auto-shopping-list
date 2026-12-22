@@ -45,6 +45,15 @@ object TextNorm {
             .filter { it.length >= 3 && it !in stopWords }
             .toSet()
 
+    /**
+     * Search: true when every word of [query] is in [text] exactly as typed, so "pienas" finds "Pienas DVARO"
+     * but not "pieniškos bandelės". Only capitals and Lithuanian accents are ignored.
+     */
+    fun containsWording(text: String, query: String): Boolean {
+        val normalized = normalize(text)
+        return normalize(query).split(' ').all { it in normalized }
+    }
+
     /** True when [keyword] (a word or short phrase the user typed) matches the text's stems. */
     fun matches(keyword: String, textStems: Set<String>): Boolean {
         val keyStems = normalize(keyword).split(' ').filter { it.isNotBlank() }.map(::stem)
