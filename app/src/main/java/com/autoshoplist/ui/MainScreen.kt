@@ -425,7 +425,13 @@ private fun DealGrid(
         return
     }
     CardGrid(state, viewModel, gridState, openPrices, bottomSpace = if (selection.active) SelectionBarSpace else 20.dp) { cards ->
-        val groups = items.groupBy { it.deal.category }
+        val pigintuvas = if (tab == DealTab.ALL) state.lists.pigintuvas else emptyList()
+        if (pigintuvas.isNotEmpty()) {
+            fullWidth("header-pigintuvas") { SectionHeader("Pigintuvas", pigintuvas.size, color = storeColors(Store.IKI).dark) }
+            dealCards(pigintuvas, cards, selection = null)
+        }
+        // Every deal is on the page once.
+        val groups = (if (pigintuvas.isEmpty()) items else items - pigintuvas.toSet()).groupBy { it.deal.category }
         val order = groups.keys.sortedWith(
             compareBy<Category> { prefs.choiceFor(it) != CategoryChoice.LIKE }
                 .thenByDescending { c -> groups.getValue(c).maxOf { it.score } },

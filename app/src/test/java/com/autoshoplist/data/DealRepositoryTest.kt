@@ -100,7 +100,7 @@ class DealRepositoryTest {
         val deal = Deal(
             id = "maxima-1", store = Store.MAXIMA, title = "Sūris", details = "200 g", category = Category.DAIRY_EGGS,
             price = 1.99, oldPrice = 2.49, discountPercent = 20, offerLabel = "1+1", unitPrice = "1 kg – 9,95 €",
-            imageUrl = "https://x/y.png", url = "https://x", validFrom = today, validTo = today.plusDays(1),
+            imageUrl = "https://x/y.png", url = "https://x", validFrom = today, validTo = today.plusDays(1), pigintuvas = "5,99",
         )
         assertEquals(deal, DealJson.fromJson(DealJson.toJson(deal)))
         val minimal = Deal("iki-1", Store.IKI, "Duona")

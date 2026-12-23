@@ -23,6 +23,10 @@ class LiveSourcesTest {
         assertTrue(deals.count { it.category != Category.OTHER } > deals.size * 0.9)
         assertTrue(deals.count { it.price != null || it.effectiveDiscount != null } > deals.size * 0.8)
         assertTrue(deals.all { it.validTo != null })
+        // Some weeks may have none, so only what is there is checked.
+        val pigintuvas = deals.filter { it.pigintuvas != null }
+        pigintuvas.forEach { println("PIGINTUVAS ${it.title} | ${it.price} ${it.effectiveDiscount} | ${it.pigintuvas} | ${it.priceKey}") }
+        assertTrue("too many Pigintuvas deals: ${pigintuvas.size}", pigintuvas.size < 40)
     }
 
     @Test

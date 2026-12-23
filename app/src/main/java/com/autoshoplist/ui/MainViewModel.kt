@@ -34,6 +34,8 @@ data class Lists(
     val forYou: List<ScoredDeal> = emptyList(),
     /** Every current deal, also disliked and hidden ones; the search narrows this list. */
     val all: List<ScoredDeal> = emptyList(),
+    /** Those of [all] with an extra IKI Pigintuvas offer, shown as a group of their own; empty while searching. */
+    val pigintuvas: List<ScoredDeal> = emptyList(),
     /** Deals not yet given 👍 or 👎, most relevant first. */
     val toRate: List<ScoredDeal> = emptyList(),
     val myList: List<ScoredDeal> = emptyList(),
@@ -270,12 +272,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val forYou = ranked.filter { it.score >= Ranker.FOR_YOU_THRESHOLD }
             val everything = Ranker.everything(active, prefs)
             val all = if (query.isBlank()) everything else search(everything, query)
+            val pigintuvas = if (query.isBlank()) everything.filter { it.deal.pigintuvas != null } else emptyList()
             // Disliked deals and hidden categories are already left out of `ranked`.
             val toRate = ranked.filterNot { prefs.isRated(it.deal) }
             val myList = ranked.filter { prefs.isLiked(it.deal) }
                 .sortedWith(compareBy<ScoredDeal> { it.deal.store }.thenBy { it.deal.category }.thenBy { it.deal.title })
             val ownItemDeals = prefs.ownItems.associate { item -> item.name to matching(myList, item.name).mapTo(LinkedHashSet()) { it.deal.id } }
-            return Lists(forYou = forYou, all = all, toRate = toRate, myList = myList, ownItemDeals = ownItemDeals)
+            return Lists(forYou = forYou, all = all, pigintuvas = pigintuvas, toRate = toRate, myList = myList, ownItemDeals = ownItemDeals)
         }
 
         /** Current deals that match what is being typed as a new item, liked or not, names that begin with it first. */

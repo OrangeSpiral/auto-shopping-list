@@ -73,6 +73,16 @@ object PriceTexts {
     fun value(followed: Followed, value: Double): String =
         if (followed == Followed.PRICE) Format.price(value) else "−${Math.round(value)}%"
 
+    private val percentOffer = Regex("[-−–]?\\s*(\\d{1,3})\\s*%")
+    private val priceOffer = Regex("(\\d+(?:[.,]\\d{1,2})?)\\s*€?")
+
+    /** The deal's Pigintuvas offer: "5,99 €", "−40%" or, when it is neither, the store's own words. */
+    fun pigintuvas(deal: Deal): String? = deal.pigintuvas?.trim()?.let { text ->
+        percentOffer.matchEntire(text)?.let { "−${it.groupValues[1]}%" }
+            ?: priceOffer.matchEntire(text)?.let { Format.price(it.groupValues[1].replace(',', '.').toDouble()) }
+            ?: text
+    }
+
     /** The short line on a card; null when there is nothing worth pointing out. */
     fun note(check: PriceCheck): String? {
         val price = check.followed == Followed.PRICE
@@ -148,10 +158,11 @@ fun PriceSheet(deal: Deal, check: PriceCheck?, onClose: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
             Product(deal)
             val accent = storeColors(deal.store)
+            PriceTexts.pigintuvas(deal)?.let { PigintuvasBox(it, accent.dark) }
             val best = check?.verdict is PriceVerdict.Best
             Row(
                 Modifier
-                    .padding(top = 16.dp)
+                    .padding(top = if (deal.pigintuvas != null) 10.dp else 16.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (best) accent.light else QuietButton)
@@ -171,6 +182,32 @@ fun PriceSheet(deal: Deal, check: PriceCheck?, onClose: () -> Unit) {
             }
             if (check != null) History(deal, check, accent.dark)
         }
+    }
+}
+
+/** The offer that has to be turned on in the IKI app, and how to use it. */
+@Composable
+private fun PigintuvasBox(offer: String, background: Color) {
+    Column(
+        Modifier
+            .padding(top = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(background)
+            .padding(horizontal = 15.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Su Pigintuvu", color = Color.White, fontSize = 16.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(offer, color = Color.White, fontSize = 23.sp, lineHeight = 30.sp, letterSpacing = 0.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Text(
+            "Aktyvuok pasiūlymą IKI programėlėje ir kasoje nuskenuok IKI kortelę. Galima panaudoti kartą per dieną.",
+            color = Color.White.copy(alpha = 0.9f),
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            letterSpacing = 0.sp,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 

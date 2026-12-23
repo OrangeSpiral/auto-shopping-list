@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.LocalTextStyle
 import coil3.compose.AsyncImage
@@ -108,7 +109,7 @@ private fun reasonText(reason: Reason?): String? = when (reason) {
 }
 
 /** How many text lines a card reserves, so that the two cards next to each other are equally tall. */
-data class CardLines(val title: Int, val details: Int, val price: Boolean, val footer: Int, val priceNote: Boolean)
+data class CardLines(val title: Int, val details: Int, val price: Boolean, val footer: Int, val pigintuvas: Boolean, val priceNote: Boolean)
 
 @Composable
 fun rememberCardLines(
@@ -130,6 +131,7 @@ fun rememberCardLines(
             details = pair.maxOf { lines(detailsText(it.deal, withStore), styles.details, MAX_DETAIL_LINES) },
             price = pair.any { it.deal.price != null || it.deal.oldPrice != null },
             footer = pair.maxOf { footerLines(it, showReason).size },
+            pigintuvas = pair.any { it.deal.pigintuvas != null },
             priceNote = priceNote,
         )
     }
@@ -222,6 +224,7 @@ fun DealCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (lines.pigintuvas) PigintuvasLabel(PriceTexts.pigintuvas(deal), colors)
             if (lines.priceNote) PriceNote(priceCheck, colors, onOpen = onOpen.takeIf { checked != null })
         }
         if (selected == null) {
@@ -256,6 +259,32 @@ fun DealCard(
                 }
             }
         }
+    }
+}
+
+/** The price with IKI's Pigintuvas; without an [offer] only its space, so the two cards next to each other stay equal. */
+@Composable
+private fun PigintuvasLabel(offer: String?, colors: StoreColors) {
+    val line = with(LocalDensity.current) { 16.sp.toDp() }
+    val space = Modifier.padding(top = 6.dp).fillMaxWidth().height(line + 10.dp)
+    if (offer == null) {
+        Spacer(space)
+        return
+    }
+    Box(space.clip(RoundedCornerShape(9.dp)).background(colors.dark).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+        Text(
+            buildAnnotatedString {
+                append("Su Pigintuvu ")
+                withStyle(SpanStyle(fontSize = 1.12.em, fontWeight = FontWeight.ExtraBold)) { append(offer) }
+            },
+            color = Color.White,
+            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp, stepSize = 0.5.sp),
+            lineHeight = 16.sp,
+            letterSpacing = 0.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

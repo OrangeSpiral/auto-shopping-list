@@ -90,6 +90,11 @@ data class Deal(
     val url: String? = null,
     val validFrom: LocalDate? = null,
     val validTo: LocalDate? = null,
+    /**
+     * IKI's extra offer for those who turn it on in the IKI app ("Pigintuvas"), as the store writes it: "5,99" or "-40%".
+     * Not part of the price history, because it is not what everyone pays.
+     */
+    val pigintuvas: String? = null,
 ) {
     /** The discount as a percentage: the store's own number, or computed from the two prices. */
     val effectiveDiscount: Int?

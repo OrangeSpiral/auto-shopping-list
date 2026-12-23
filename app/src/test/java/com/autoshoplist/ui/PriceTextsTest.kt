@@ -28,6 +28,16 @@ class PriceTextsTest {
     }
 
     @Test
+    fun pigintuvasOffer() {
+        fun offer(text: String?) = PriceTexts.pigintuvas(deal("500 g").copy(pigintuvas = text))
+        assertEquals("5,99\u00A0€", offer("5,99"))
+        assertEquals("0,60\u00A0€", offer("0.6 €"))
+        assertEquals("−40%", offer("-40%"))
+        assertEquals("1+1", offer("1+1"))
+        assertNull(offer(null))
+    }
+
+    @Test
     fun detailsLeaveOutThePricePerUnit() {
         assertEquals("IKI, 855 ml", PriceTexts.details(deal("855 ml, 4,43 Eur/l")))
         assertEquals("IKI, 250 g. Ir IKI EXPRESS", PriceTexts.details(deal("250 g, 7,96 Eur/kg. Ir IKI EXPRESS")))

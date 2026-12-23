@@ -22,6 +22,7 @@ object DealJson {
         deal.url?.let { put("url", it) }
         deal.validFrom?.let { put("validFrom", it.toString()) }
         deal.validTo?.let { put("validTo", it.toString()) }
+        deal.pigintuvas?.let { put("pigintuvas", it) }
     }
 
     fun fromJson(o: JSONObject): Deal? = runCatching {
@@ -40,6 +41,7 @@ object DealJson {
             url = o.optStringOrNull("url"),
             validFrom = o.optStringOrNull("validFrom")?.let(LocalDate::parse),
             validTo = o.optStringOrNull("validTo")?.let(LocalDate::parse),
+            pigintuvas = o.optStringOrNull("pigintuvas"),
         )
     }.getOrNull()
 

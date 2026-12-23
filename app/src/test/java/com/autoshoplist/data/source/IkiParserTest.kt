@@ -87,6 +87,25 @@ class IkiParserTest {
     }
 
     @Test
+    fun pigintuvasOffersAndPercentageInThePriceField() {
+        val deals = IkiParser.parse(
+            """{"weekly": [
+              {"promo_id": 1, "title": "Ghee AMRITA", "description": "500 g", "meta_price": "7.29", "meta_price_old": "10.99", "market": "true", "market_price_text": "5,99"},
+              {"promo_id": 2, "title": "Sausainiams BIRŽŲ DUONA", "description": "4 rūšių", "meta_price": "-20%", "market": "true", "market_price_text": "-40%"},
+              {"promo_id": 3, "title": "Pienas", "meta_price": "0.99", "market": "false", "market_price_text": "0,89"},
+              {"promo_id": 4, "title": "Duona", "meta_price": "0.99", "market": true, "market_price_text": ""}
+            ]}""",
+        )
+        assertEquals(listOf("5,99", "-40%", null, null), deals.map { it.pigintuvas })
+        // The price everyone pays, and its history, stay as they are.
+        assertEquals(7.29, deals[0].price!!, 0.001)
+        assertEquals(7.29, deals[0].followedValue!!, 0.001)
+        assertEquals(deals[0].copy(pigintuvas = null).priceKey, deals[0].priceKey)
+        assertNull(deals[1].price)
+        assertEquals(20, deals[1].effectiveDiscount)
+    }
+
+    @Test
     fun emptyFeedGivesNoDeals() {
         assertEquals(0, IkiParser.parse("""{"weekly": []}""").size)
         assertEquals(0, IkiParser.parse("""{}""").size)

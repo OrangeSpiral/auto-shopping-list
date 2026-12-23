@@ -34,7 +34,10 @@ object IkiParser {
         val promoId = o.str("promo_id") ?: o.str("post_id") ?: return null
         val title = o.str("title")?.let(::cleanText) ?: return null
 
-        val price = parsePrice(o.str("meta_price"))
+        // Some deals have the percentage ("-20%") where the price should be.
+        val priceText = o.str("meta_price")
+        val percentAsPrice = priceText?.takeIf { '%' in it }
+        val price = if (percentAsPrice == null) parsePrice(priceText) else null
         val secondPrice = parsePrice(o.str("meta_price_old"))
         // "SUTAUPOTE" means the second number is the amount saved, not the old price.
         val oldPrice = when {
@@ -58,12 +61,13 @@ object IkiParser {
             category = Category.fromIkiSlug(firstCategory),
             price = price,
             oldPrice = oldPrice,
-            discountPercent = parsePercent(o.str("meta_discount")),
+            discountPercent = parsePercent(o.str("meta_discount") ?: percentAsPrice),
             offerLabel = offerLabel,
             imageUrl = o.str("image_url"),
             url = o.str("permalink"),
             validFrom = parseDate(o.str("active_from")),
             validTo = parseDate(o.str("active_to")),
+            pigintuvas = o.str("market_price_text")?.takeIf { o.str("market") == "true" },
         )
     }
 

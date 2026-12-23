@@ -125,6 +125,18 @@ class ListsTest {
     }
 
     @Test
+    fun pigintuvasIsAGroupOfItsOwnUnlessSearching() {
+        val deals = snapshot.copy(deals = snapshot.deals.map { if (it.id == "disliked" || it.id == "open1") it.copy(pigintuvas = "-40%") else it })
+        val prefs = Preferences(dislikedProducts = setOf(deals.deals[1].productKey))
+        fun lists(store: Store?, query: String) = MainViewModel.buildLists(deals, prefs, store, query)
+        assertEquals(listOf("open1", "disliked"), lists(null, "").pigintuvas.map { it.deal.id })
+        assertEquals(deals.deals.size, lists(null, "").all.size)
+        assertEquals(emptyList<String>(), lists(Store.MAXIMA, "").pigintuvas.map { it.deal.id })
+        assertEquals(emptyList<String>(), lists(null, "alus").pigintuvas.map { it.deal.id })
+        assertEquals(listOf("disliked"), lists(null, "alus").all.map { it.deal.id })
+    }
+
+    @Test
     fun everythingIsToRateAtTheStart() {
         val lists = MainViewModel.buildLists(snapshot, Preferences(), store = null, query = "")
         assertEquals(snapshot.deals.size, lists.toRate.size)
