@@ -156,7 +156,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val before = prefs.value
         updatePrefs { Ranker.toggleLike(it, deal) }
         if (!before.isLiked(deal)) {
-            _messages.tryEmit(UserMessage("Įdėta į sąrašą. Panašių prekių matysi daugiau.", undo = { restore(before) }))
+            _messages.tryEmit(UserMessage("Įdėta į sąrašą.", undo = { restore(before) }))
         }
     }
 
@@ -269,7 +269,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val today = LocalDate.now()
             val active = snapshot.deals.filter { it.isActiveOn(today) && (store == null || it.store == store) }
             val ranked = Ranker.rankAll(active, prefs)
-            val forYou = ranked.filter { it.score >= Ranker.FOR_YOU_THRESHOLD }
+            val forYou = ranked.filter { it.forYou }
             val everything = Ranker.everything(active, prefs)
             val all = if (query.isBlank()) everything else search(everything, query)
             val pigintuvas = if (query.isBlank()) everything.filter { it.deal.pigintuvas != null } else emptyList()

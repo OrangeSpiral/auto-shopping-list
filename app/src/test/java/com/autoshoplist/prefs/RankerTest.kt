@@ -58,9 +58,34 @@ class RankerTest {
         val before = Ranker.score(butter2, start)!!.score
         val after = Ranker.score(butter2, learned)!!.score
         assertTrue("liking 'Sviestas' should raise another 'Sviestas' ($before → $after)", after > before)
-        assertTrue(Ranker.forYou(all, learned).any { it.deal.id == "6" })
-        // The liked deal itself is pinned to the top.
-        assertEquals("5", Ranker.forYou(all, learned).first().deal.id)
+        // Only its place in the lists changes; "For you" holds just the liked one.
+        assertEquals(listOf("5", "6"), Ranker.rankAll(all, learned).take(2).map { it.deal.id })
+        assertEquals(listOf("5"), Ranker.forYou(all, learned).map { it.deal.id })
+    }
+
+    @Test
+    fun aLikeBringsNothingElseIntoForYou() {
+        val oil = deal("20", "Alyvuogių aliejui CRETAN HARVEST", Category.PANTRY, 50, "Įvairių rūšių")
+        val deals = listOf(
+            oil,
+            deal("21", "Ypač grynas alyvuogių aliejus SPARTA GROVES", Category.PANTRY, 30),
+            deal("22", "Alyvuogės ITLV", Category.PANTRY, 50),
+            deal("23", "Saulėgrąžų aliejui NATURA", Category.PANTRY, 50),
+            deal("24", "MALSENA kvietiniai miltai 550 D", Category.PANTRY, 29),
+        )
+        fun forYou(prefs: Preferences) = Ranker.forYou(deals, prefs).map { it.deal.id }.toSet()
+        var prefs = Ranker.toggleLike(Preferences(), oil)
+        assertEquals(setOf("IKI:alyvuogiu aliejui cretan harvest"), prefs.likedProducts)
+        assertEquals(setOf("20"), forYou(prefs))
+        // Not even after many likes in that category.
+        listOf("Druska", "Cukrus", "Ryžiai", "Makaronai", "Actas").forEachIndexed { i, title ->
+            prefs = Ranker.toggleLike(prefs, deal("p$i", title, Category.PANTRY))
+        }
+        assertEquals(setOf("20"), forYou(prefs))
+        // The rest can still be found and rated; choosing the category or a word brings it in.
+        assertEquals(deals.size, Ranker.rankAll(deals, prefs).size)
+        assertEquals(deals.size, forYou(prefs.copy(categoryChoices = mapOf(Category.PANTRY to CategoryChoice.LIKE))).size)
+        assertEquals(setOf("20", "21", "23"), forYou(prefs.copy(likeKeywords = listOf("aliejus"))))
     }
 
     @Test

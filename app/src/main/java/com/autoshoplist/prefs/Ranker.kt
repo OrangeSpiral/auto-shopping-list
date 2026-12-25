@@ -6,12 +6,17 @@ import com.autoshoplist.data.Deal
 sealed interface Reason {
     data class Keyword(val word: String) : Reason
     data object LikedCategory : Reason
-    data object SimilarToLiked : Reason
     data object OftenLikedCategory : Reason
     data object OnList : Reason
 }
 
-data class ScoredDeal(val deal: Deal, val score: Double, val reason: Reason?)
+data class ScoredDeal(
+    val deal: Deal,
+    val score: Double,
+    val reason: Reason?,
+    /** Whether it belongs in "For you". */
+    val forYou: Boolean,
+)
 
 /**
  * Decides how interesting each deal is for the user and learns from thumbs up / thumbs down.
@@ -22,14 +27,13 @@ data class ScoredDeal(val deal: Deal, val score: Double, val reason: Reason?)
  *  - learned category weight: −3…+3
  *  - learned word weights (brands, product names): −6…+6 in total
  *  - discount size: up to +2.5
- * Deals scoring at least [FOR_YOU_THRESHOLD] appear in "For you". Deals in a liked category or
- * matching a keyword always do, unless the user gave that product a thumbs down.
+ * "For you" holds only what the user chose: liked products, liked categories and keywords. Everything learned, and the
+ * discount, only change the order; a liked product never brings in others, however similar.
  * Thumbs belong to the product, so they still count when it returns with another discount.
  * Deals that are left out are never suggested, but [everything] still has them.
  */
 object Ranker {
 
-    const val FOR_YOU_THRESHOLD = 3.0
     const val CATEGORY_LIKE_BONUS = 3.0
     const val KEYWORD_BONUS = 5.0
     const val LIKED_BONUS = 100.0
@@ -83,27 +87,15 @@ object Ranker {
         val learnedCategory = prefs.learnedCategories[deal.category] ?: 0.0
         score += learnedCategory
 
-        var stemScore = 0.0
-        var bestStem: Pair<String, Double>? = null
-        for (s in stems) {
-            val w = prefs.learnedStems[s] ?: continue
-            stemScore += w
-            if (w > 0 && (bestStem == null || w > bestStem.second)) bestStem = s to w
-        }
-        stemScore = stemScore.coerceIn(-STEM_TOTAL_LIMIT, STEM_TOTAL_LIMIT)
-        score += stemScore
-        if (reason == null && bestStem != null && stemScore >= 1.0) reason = Reason.SimilarToLiked
+        score += stems.sumOf { prefs.learnedStems[it] ?: 0.0 }.coerceIn(-STEM_TOTAL_LIMIT, STEM_TOTAL_LIMIT)
         if (reason == null && learnedCategory >= 1.0) reason = Reason.OftenLikedCategory
 
         score += discountBonus(deal)
-        // What the user chose explicitly (a liked category or keyword) always stays in "For you";
-        // learning only changes the order there. A single 👎 removes just that one product.
-        if (keyword != null || choice == CategoryChoice.LIKE) score = maxOf(score, FOR_YOU_THRESHOLD)
         if (liked) {
             score += LIKED_BONUS
             reason = Reason.OnList
         }
-        return ScoredDeal(deal, score, reason)
+        return ScoredDeal(deal, score, reason, forYou = liked || keyword != null || choice == CategoryChoice.LIKE)
     }
 
     private fun discountBonus(deal: Deal): Double {
@@ -129,14 +121,17 @@ object Ranker {
             if (penalty == 0.0) rated else rated.copy(score = rated.score - penalty, reason = null)
         }.sortedWith(bestFirst)
 
-    /** The personal list: deals that clear the threshold. */
+    /** The personal list. */
     fun forYou(deals: List<Deal>, prefs: Preferences): List<ScoredDeal> =
-        rankAll(deals, prefs).filter { it.score >= FOR_YOU_THRESHOLD }
+        rankAll(deals, prefs).filter { it.forYou }
 
     /** Thumbs up. Pressing it again undoes it. */
     fun toggleLike(prefs: Preferences, deal: Deal): Preferences =
         if (prefs.isLiked(deal)) {
-            learn(prefs, deal, -1.0).copy(likedProducts = prefs.likedProducts - deal.productKey, checkedIds = prefs.checkedIds - deal.id)
+            learn(prefs, deal, -1.0).copy(
+                likedProducts = prefs.likedProducts - deal.productKey,
+                checkedIds = prefs.checkedIds - deal.id,
+            )
         } else {
             val base = if (prefs.isDisliked(deal)) learn(prefs, deal, +1.0) else prefs
             learn(base, deal, +1.0).copy(

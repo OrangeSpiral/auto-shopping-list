@@ -32,7 +32,7 @@ fun OnboardingScreen(state: UiState, viewModel: MainViewModel, onDone: () -> Uni
         ) {
             Text(
                 "Kiekvieną savaitę programėlė surenka visas IKI ir MAXIMA akcijas ir palieka tik tas, kurios tau rūpi. " +
-                    "Pradžiai pasakyk, kas tau patinka. Vėliau ji mokysis iš tavo nykščių aukštyn ir žemyn.",
+                    "Pradžiai pasakyk, kas tau patinka. Vėliau nykščiu aukštyn pažymėk prekes, kurias perki.",
                 color = Muted,
                 fontSize = 15.sp,
                 lineHeight = 22.sp,

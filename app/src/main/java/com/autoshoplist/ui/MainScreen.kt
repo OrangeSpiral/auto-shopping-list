@@ -411,7 +411,7 @@ private fun DealGrid(
             DealTab.FOR_YOU -> EmptyState(
                 R.drawable.ic_star,
                 "Tau dar nieko neparinkta",
-                "Nustatymuose pažymėk patinkančias kategorijas arba vertink prekes nykščiais. Programėlė mokosi iš kiekvieno paspaudimo.",
+                "Paspausk nykštį aukštyn prie prekių, kurias perki, arba nustatymuose pažymėk patinkančias kategorijas.",
                 action = "Atidaryti nustatymus" to onOpenSettings,
             )
             DealTab.ALL -> EmptyState(R.drawable.ic_search, "Nieko nerasta", "Pabandyk kitą žodį arba kitą parduotuvę.")

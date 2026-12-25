@@ -1,13 +1,13 @@
 # Krepšelis — automated shopping list
 
-An Android app that collects this week's **IKI** and **MAXIMA** deals (Lithuania) and shows only the ones that matter to you. It learns what you like from 👍 and 👎, so you no longer have to scroll through two store apps every week.
+An Android app that collects this week's **IKI** and **MAXIMA** deals (Lithuania) and shows only the ones that matter to you. You tell it what you like with 👍 and 👎, so you no longer have to scroll through two store apps every week.
 
 The app itself is in Lithuanian; the tab names are given below in brackets.
 
 ## Features
 
-- **For you** (Tau): deals from both stores ranked for you, grouped by category. Liked categories and keywords always show up; everything else has to earn its place.
-- **Learns from you**: 👍 a deal and similar products (same words, brand, category) move up; 👎 stops suggesting it and lowers similar ones. Ratings belong to the product, so they still count when it returns with a different discount.
+- **For you** (Tau): deals from both stores ranked for you, grouped by category. Only what you chose is here: products you gave 👍, categories you marked Like, and your "always show" keywords. A liked product does not bring in similar ones.
+- **Learns from you**: 👍 puts a product on your list, 👎 stops suggesting it. In "All deals" and "To rate", products like the ones you gave 👍 move up and those like 👎 move down. Ratings belong to the product, so they still count when it returns with a different discount.
 - **All deals** (Visos): every current deal, also the ones you disliked or hid, with your rating on each. Handy for things you buy once a year. Grouped by category, with search for words that begin exactly as typed (`pienas` finds "Pienas", not "pieniškos bandelės"; `pri` does not find "Sprite") and a store filter.
 - **To rate** (Įvertinti): deals you have not given 👍 or 👎 yet, so you can go through new ones quickly. A rated deal leaves the list. Hold a deal to select several (or a whole category) and dislike or like them in one go, with undo.
 - **My list** (Sąrašas): deals you liked, grouped by store, with tick boxes for use in the shop. You can also type in your own items (bread, eggs…); while typing you see matching deals of this week. A red label on an item shows how many deals you liked match it, and a tap takes you to them.
@@ -32,7 +32,7 @@ Ranking (`prefs/Ranker.kt`) adds up:
 - learned category weight (−3…+3) and learned word weights (−6…+6), updated by 👍/👎
 - up to +2.5 for the size of the discount
 
-Deals scoring 3 or more go to **For you**. For keywords and learning, words are compared by stem with Lithuanian endings removed, so `pienas`, `pieno` and `pieniškas` match.
+The score only sets the order. **For you** holds liked products, deals in liked categories and deals matching an "always show" keyword. For keywords and learning, words are compared by stem with Lithuanian endings removed, so `pienas`, `pieno` and `pieniškas` match.
 
 ## Project layout
 

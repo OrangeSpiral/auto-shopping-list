@@ -104,7 +104,6 @@ private fun footerLines(scored: ScoredDeal, showReason: Boolean): List<String> =
 /** Only reasons that say more than the category heading above the card and the coloured thumb on it. */
 private fun reasonText(reason: Reason?): String? = when (reason) {
     is Reason.Keyword -> "Pagal žodį „${reason.word}“"
-    Reason.SimilarToLiked -> "Panašu į patikusias"
     Reason.LikedCategory, Reason.OftenLikedCategory, Reason.OnList, null -> null
 }
 

@@ -13,8 +13,8 @@ android {
         applicationId = "com.autoshoplist"
         minSdk = 26
         targetSdk = 37
-        versionCode = 21
-        versionName = "2.6.0"
+        versionCode = 24
+        versionName = "2.6.3"
     }
 
     buildTypes {
